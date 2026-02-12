@@ -1,0 +1,10 @@
+{
+  "models": [
+    "binary_lstm",
+    "binary_gru",
+    "binary_cnn_lstm",
+    "binary_attention"
+  ],
+  "accuracy": 0.5239588778532845,
+  "method": "majority_vote"
+}

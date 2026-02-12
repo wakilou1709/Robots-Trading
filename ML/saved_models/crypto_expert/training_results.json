@@ -1,0 +1,12 @@
+{
+  "model_type": "crypto",
+  "train_size": 112131,
+  "test_size": 28033,
+  "num_features": 97,
+  "results": {
+    "xgboost": 0.8318053722398602,
+    "lightgbm": 0.8316626832661506,
+    "neural_network": 0.8311989441015946
+  },
+  "timestamp": "2026-02-11T20:43:16.789759"
+}

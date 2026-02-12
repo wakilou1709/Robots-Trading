@@ -1,0 +1,10 @@
+{
+  "models": [
+    "lstm",
+    "gru",
+    "cnn_lstm",
+    "attention"
+  ],
+  "method": "majority_vote",
+  "accuracy": 0.5258089544064625
+}

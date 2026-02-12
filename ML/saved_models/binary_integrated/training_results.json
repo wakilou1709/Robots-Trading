@@ -1,0 +1,11 @@
+{
+  "timestamp": "2026-02-12T01:26:20.908890",
+  "samples": 49148,
+  "features": 102,
+  "includes_collectors": true,
+  "results": {
+    "xgboost": 0.5214649033570702,
+    "lightgbm": 0.5231943031536114,
+    "neural_network": 0.5105798575788403
+  }
+}

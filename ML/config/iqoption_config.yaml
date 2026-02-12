@@ -1,0 +1,156 @@
+# =============================================================================
+# ProTrendEA - Configuration IQ Option (Trading Binaire)
+# =============================================================================
+
+# Connexion IQ Option
+connection:
+  email: "votre_email@example.com"
+  password: "votre_mot_de_passe"
+  mode: "PRACTICE"  # PRACTICE ou REAL
+
+# Actifs a trader
+assets:
+  forex:
+    - symbol: "EURUSD"
+      name: "Euro/Dollar"
+      enabled: true
+    - symbol: "GBPUSD"
+      name: "Livre/Dollar"
+      enabled: true
+    - symbol: "USDJPY"
+      name: "Dollar/Yen"
+      enabled: true
+    - symbol: "AUDUSD"
+      name: "Aussie/Dollar"
+      enabled: true
+    - symbol: "USDCAD"
+      name: "Dollar/CAD"
+      enabled: true
+    - symbol: "EURGBP"
+      name: "Euro/Livre"
+      enabled: true
+
+  crypto:
+    - symbol: "BTCUSD"
+      name: "Bitcoin"
+      enabled: true
+    - symbol: "ETHUSD"
+      name: "Ethereum"
+      enabled: true
+
+  indices:
+    - symbol: "SPX"
+      name: "S&P 500"
+      enabled: true
+    - symbol: "NASDAQ"
+      name: "NASDAQ 100"
+      enabled: true
+
+  commodities:
+    - symbol: "XAUUSD"
+      name: "Gold"
+      enabled: true
+    - symbol: "XAGUSD"
+      name: "Silver"
+      enabled: true
+
+# Parametres de trading
+trading:
+  # Montant par trade (en devise du compte)
+  default_amount: 1.0
+  min_amount: 1.0
+  max_amount: 100.0
+
+  # Pourcentage du solde par trade
+  risk_per_trade_pct: 2.0
+
+  # Mode Martingale (dangereux, desactive par defaut)
+  martingale:
+    enabled: false
+    multiplier: 2.0
+    max_steps: 3
+
+  # Durees d'expiration disponibles (en secondes)
+  expirations:
+    turbo: [60, 120, 180, 300]      # 1-5 minutes
+    short: [300, 600, 900]          # 5-15 minutes
+    medium: [900, 1800, 3600]       # 15-60 minutes
+
+  # L'IA choisit l'expiration optimale
+  auto_expiration: true
+  default_expiration: 300  # 5 minutes par defaut
+
+# Parametres ML
+ml:
+  # Confiance minimale pour placer un trade
+  min_confidence: 0.70
+
+  # Filtrer les signaux contradictoires
+  filter_conflicting_signals: true
+
+  # Nombre de confirmations requises
+  min_confirmations: 2
+
+  # Intervalle entre predictions (secondes)
+  prediction_interval: 30
+
+# Gestion du risque
+risk_management:
+  # Pertes consecutives max avant pause
+  max_consecutive_losses: 3
+
+  # Perte journaliere max (% du solde)
+  max_daily_loss_pct: 10.0
+
+  # Profit journalier cible (% du solde)
+  daily_target_pct: 5.0
+
+  # Nombre max de trades par jour
+  max_trades_per_day: 50
+
+  # Pause apres perte max (minutes)
+  pause_after_max_loss: 60
+
+  # Heures de trading (format 24h, UTC)
+  trading_hours:
+    start: "06:00"
+    end: "22:00"
+
+# Indicateurs techniques
+indicators:
+  # RSI
+  rsi:
+    period: 14
+    overbought: 70
+    oversold: 30
+
+  # Stochastic
+  stochastic:
+    k_period: 14
+    d_period: 3
+    slowing: 3
+    overbought: 80
+    oversold: 20
+
+  # MACD
+  macd:
+    fast: 12
+    slow: 26
+    signal: 9
+
+  # Bollinger Bands
+  bollinger:
+    period: 20
+    std_dev: 2.0
+
+  # Moving Averages
+  ma:
+    fast: 9
+    medium: 21
+    slow: 50
+
+# Dashboard
+dashboard:
+  update_interval: 2  # secondes
+  show_chart: true
+  sound_alerts: true

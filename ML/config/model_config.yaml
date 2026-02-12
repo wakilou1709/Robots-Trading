@@ -1,0 +1,135 @@
+# ProTrendEA ML Configuration
+# Professional Trading AI System based on Institutional Strategies
+#
+# Training methodology inspired by:
+# - ICT (Inner Circle Trader) - Smart Money Concepts
+# - Wyckoff Method - Market Structure & Supply/Demand
+# - Professional Risk Management (min 1:2 RR)
+
+server:
+  host: "127.0.0.1"
+  port: 5555
+  timeout_ms: 500
+  max_connections: 5
+
+ensemble:
+  weights:
+    lstm: 0.30        # Temporal pattern recognition
+    xgboost: 0.30     # Feature importance & gradient boosting
+    transformer: 0.25 # Attention-based pattern detection
+    random_forest: 0.15 # Robust ensemble baseline
+
+  confidence_threshold: 0.65
+  score_adjustment_max: 15
+  min_bars_for_prediction: 60
+
+lstm:
+  sequence_length: 60
+  hidden_units: [128, 64]
+  dropout: 0.3
+  learning_rate: 0.0005
+  batch_size: 64
+  epochs: 150
+
+xgboost:
+  n_estimators: 800
+  max_depth: 8
+  learning_rate: 0.01
+  subsample: 0.8
+  colsample_bytree: 0.8
+  objective: "multi:softprob"
+  num_class: 3
+  reg_alpha: 0.1
+  reg_lambda: 1.0
+
+transformer:
+  d_model: 64
+  n_heads: 4
+  n_layers: 3
+  dropout: 0.15
+  learning_rate: 0.0001
+
+random_forest:
+  n_estimators: 500
+  max_depth: 12
+  min_samples_leaf: 15
+  bootstrap: true
+  n_jobs: -1
+  class_weight: "balanced"
+
+training:
+  train_ratio: 0.7
+  val_ratio: 0.15
+  test_ratio: 0.15
+  lookback_years: 5
+  min_profit_atr: 1.0
+  forward_periods: 10
+
+# Professional labeling settings (ICT/Wyckoff inspired)
+professional_labeling:
+  min_rr_ratio: 2.0          # Minimum Risk/Reward ratio
+  swing_lookback: 20         # Bars for market structure
+  fvg_threshold: 0.5         # Fair Value Gap detection
+  order_block_lookback: 10   # Order Block detection
+  session_filter: true       # Enable London/NY session filtering
+
+self_learning:
+  min_feedback_for_update: 20
+  performance_window: 100
+  retrain_threshold: 0.55
+  weight_decay: 0.95
+
+symbols:
+  - EURUSD
+  - GBPUSD
+  - USDJPY
+  - USDCHF
+  - AUDUSD
+  - USDCAD
+  - NZDUSD
+
+features:
+  raw:
+    - ema_fast
+    - ema_medium
+    - ema_slow
+    - ema_fast_prev
+    - ema_medium_prev
+    - adx_value
+    - adx_plus_di
+    - adx_minus_di
+    - rsi_value
+    - rsi_prev
+    - macd_main
+    - macd_signal
+    - macd_histogram
+    - macd_hist_prev
+    - bb_upper
+    - bb_middle
+    - bb_lower
+    - atr_value
+    - price_close
+    - price_high
+    - price_low
+
+  # Smart Money Concepts features (added during professional training)
+  smc:
+    - market_structure
+    - ms_bullish
+    - ms_bearish
+    - bullish_ob
+    - bearish_ob
+    - ob_strength
+    - bullish_ob_zone
+    - bearish_ob_zone
+    - bullish_fvg
+    - bearish_fvg
+    - fvg_size
+    - liquidity_above
+    - liquidity_below
+    - session_quality
+    - trend_quality
+    - volatility_ratio
+    - volatility_ok
+    - momentum_consistency
+    - setup_quality

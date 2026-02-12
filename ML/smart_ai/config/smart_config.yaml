@@ -1,0 +1,98 @@
+# Smart AI Trading System Configuration
+
+# Server Configuration
+server:
+  host: "127.0.0.1"
+  port: 5556
+  timeout_ms: 500
+
+# Data Collection Intervals (seconds)
+collectors:
+  news_update_interval: 300      # 5 minutes
+  calendar_update_interval: 1800 # 30 minutes
+  fundamental_update_interval: 3600  # 1 hour
+
+# Quality Scoring
+quality:
+  min_score: 50                  # Minimum score to trade
+  confluence_weight: 40          # Max points for technical confluence
+  regime_weight: 20              # Max points for favorable regime
+  sentiment_weight: 15           # Max points for aligned sentiment
+  calendar_weight: 10            # Max points for safe calendar
+  session_weight: 10             # Max points for optimal session
+  spread_weight: 5               # Max points for normal spread
+
+# Regime Classification Thresholds
+regime:
+  adx_strong: 40                 # ADX threshold for strong trend
+  adx_weak: 25                   # ADX threshold for weak trend
+  adx_range: 20                  # ADX threshold for ranging
+  volatility_high: 2.0           # ATR ratio for high volatility
+  volatility_extreme: 3.0        # ATR ratio for extreme volatility
+
+# No-Trade Detection Thresholds
+no_trade:
+  news_hours_threshold: 1.0      # Hours before high-impact news
+  spread_multiplier: 2.0         # Max spread vs normal
+  volatility_spike: 3.0          # ATR spike threshold
+  signal_conflict_threshold: 0.4 # Min indicator agreement
+  session_quality_min: 0.4       # Min session quality
+  event_risk_max: 0.8            # Max event risk score
+
+# Session Rules (UTC hours)
+sessions:
+  asia:
+    start: 0
+    end: 8
+  london:
+    start: 7
+    end: 16
+  new_york:
+    start: 13
+    end: 22
+  overlap:
+    start: 13
+    end: 16
+
+# Pair-specific best sessions
+pair_sessions:
+  EURUSD: ["LONDON", "NEW_YORK", "OVERLAP"]
+  GBPUSD: ["LONDON", "OVERLAP"]
+  USDJPY: ["ASIA", "NEW_YORK"]
+  USDCHF: ["LONDON", "NEW_YORK"]
+  AUDUSD: ["ASIA", "OVERLAP"]
+  USDCAD: ["NEW_YORK"]
+  NZDUSD: ["ASIA", "OVERLAP"]
+
+# Sentiment Analysis
+sentiment:
+  use_finbert: false             # Use FinBERT for sentiment (requires GPU)
+  fallback_to_textblob: true     # Fall back to TextBlob
+  bullish_threshold: 0.3         # Sentiment score for bullish
+  bearish_threshold: -0.3        # Sentiment score for bearish
+
+# Model Configuration
+models:
+  regime_classifier:
+    n_estimators: 100
+    max_depth: 5
+    learning_rate: 0.1
+  quality_scorer:
+    n_estimators: 100
+    max_depth: 5
+    learning_rate: 0.1
+  no_trade_detector:
+    n_estimators: 100
+    max_depth: 8
+    class_weight: "balanced"
+
+# Score Adjustment (for MT5 confluence)
+score_adjustment:
+  max_boost: 15                  # Maximum positive adjustment
+  max_penalty: -15               # Maximum negative adjustment
+  confidence_threshold: 0.65     # Confidence for max boost
+
+# Logging
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"

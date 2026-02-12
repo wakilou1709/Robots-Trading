@@ -1,0 +1,12 @@
+{
+  "model_type": "forex",
+  "train_size": 173908,
+  "test_size": 43478,
+  "num_features": 93,
+  "results": {
+    "xgboost": 0.989971939831639,
+    "lightgbm": 0.990500943005658,
+    "neural_network": 0.9885689314135885
+  },
+  "timestamp": "2026-02-11T18:45:58.375087"
+}

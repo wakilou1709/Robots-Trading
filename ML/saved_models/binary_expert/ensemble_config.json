@@ -1,0 +1,20 @@
+{
+  "models": [
+    "lstm",
+    "gru",
+    "cnn_lstm",
+    "attention"
+  ],
+  "method": "stacking",
+  "nn_ensemble_accuracy": 0.5204981265153185,
+  "stacking_accuracy": 0.49725817065145866,
+  "stacking_models": [
+    "xgboost",
+    "lightgbm"
+  ],
+  "stacking_weights": {
+    "xgboost": 9.801252021372084,
+    "lightgbm": 0.18658151297757536
+  },
+  "min_confidence": 0.55
+}

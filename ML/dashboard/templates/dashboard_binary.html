@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ProTrendEA - Trading Binaire (IQ Option)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-card: #21262d;
+            --shadow-light: rgba(255,255,255,0.03);
+            --shadow-dark: rgba(0,0,0,0.4);
+            --text-primary: #f0f6fc;
+            --text-secondary: #8b949e;
+            --text-muted: #6e7681;
+            --accent-green: #3fb950;
+            --accent-red: #f85149;
+            --accent-blue: #58a6ff;
+            --accent-yellow: #d29922;
+            --accent-purple: #a371f7;
+            --gradient-call: linear-gradient(135deg, #3fb950 0%, #2ea043 100%);
+            --gradient-put: linear-gradient(135deg, #f85149 0%, #da3633 100%);
+            --gradient-purple: linear-gradient(135deg, #a371f7 0%, #8957e5 100%);
+        }
+
+        * {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        }
+
+        body {
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        /* Card styles */
+        .neo-card {
+            background: var(--bg-card);
+            border-radius: 16px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.05);
+            transition: all 0.3s ease;
+        }
+
+        .neo-card:hover {
+            box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+            border-color: rgba(255,255,255,0.1);
+        }
+
+        .neo-btn {
+            background: var(--bg-card);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 10px;
+            padding: 12px 24px;
+            font-weight: 600;
+            color: var(--text-primary);
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+
+        .neo-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .neo-btn-call {
+            background: var(--gradient-call);
+            color: white;
+            border: none;
+        }
+
+        .neo-btn-put {
+            background: var(--gradient-put);
+            color: white;
+            border: none;
+        }
+
+        /* Navbar */
+        .navbar-binary {
+            background: var(--bg-secondary);
+            box-shadow: 0 2px 20px rgba(0,0,0,0.3);
+            padding: 15px 0;
+            border-bottom: 1px solid rgba(163, 113, 247, 0.3);
+        }
+
+        .navbar-brand {
+            font-weight: 700;
+            font-size: 1.5rem;
+            color: var(--text-primary) !important;
+        }
+
+        .navbar-brand i {
+            color: #a371f7;
+        }
+
+        /* Nav links */
+        .nav-link-custom {
+            color: var(--text-secondary) !important;
+            padding: 10px 20px;
+            border-radius: 10px;
+            margin: 0 5px;
+            transition: all 0.3s ease;
+            text-decoration: none;
+        }
+
+        .nav-link-custom:hover {
+            background: rgba(255,255,255,0.05);
+            color: var(--text-primary) !important;
+        }
+
+        .nav-link-custom.active {
+            background: var(--gradient-purple);
+            color: white !important;
+        }
+
+        /* Status badges */
+        .status-badge {
+            padding: 8px 16px;
+            border-radius: 25px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-active {
+            background: rgba(63, 185, 80, 0.2);
+            color: #3fb950;
+            border: 2px solid #3fb950;
+        }
+
+        .status-stopped {
+            background: rgba(248, 81, 73, 0.2);
+            color: #f85149;
+            border: 2px solid #f85149;
+        }
+
+        /* Live indicator */
+        .live-indicator {
+            width: 12px;
+            height: 12px;
+            background: #3fb950;
+            border-radius: 50%;
+            display: inline-block;
+            animation: pulse 2s infinite;
+            box-shadow: 0 0 10px #3fb950;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(0.9); }
+        }
+
+        /* Stats */
+        .stat-card {
+            padding: 25px;
+            text-align: center;
+        }
+
+        .stat-icon {
+            width: 60px;
+            height: 60px;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 15px;
+            font-size: 1.5rem;
+            color: white;
+        }
+
+        .stat-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 500;
+        }
+
+        .profit-positive { color: var(--accent-green) !important; }
+        .profit-negative { color: var(--accent-red) !important; }
+
+        /* Card header */
+        .card-header-neo {
+            padding: 20px 25px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            font-weight: 600;
+            font-size: 1rem;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .card-header-neo i {
+            color: #a371f7;
+        }
+
+        .card-body-neo {
+            padding: 25px;
+        }
+
+        /* Signal cards */
+        .signal-card {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 15px 20px;
+            margin-bottom: 12px;
+            border-left: 4px solid;
+            transition: all 0.3s ease;
+        }
+
+        .signal-card:hover {
+            transform: translateX(5px);
+        }
+
+        .signal-card.call {
+            border-color: var(--accent-green);
+            background: linear-gradient(90deg, rgba(63,185,80,0.1) 0%, transparent 100%);
+        }
+
+        .signal-card.put {
+            border-color: var(--accent-red);
+            background: linear-gradient(90deg, rgba(248,81,73,0.1) 0%, transparent 100%);
+        }
+
+        .signal-card.wait {
+            border-color: var(--accent-yellow);
+        }
+
+        /* Trade cards */
+        .trade-card {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-left: 4px solid;
+        }
+
+        .trade-card.win {
+            border-color: var(--accent-green);
+        }
+
+        .trade-card.loss {
+            border-color: var(--accent-red);
+        }
+
+        .trade-card.open {
+            border-color: var(--accent-blue);
+            animation: glow 2s infinite;
+        }
+
+        @keyframes glow {
+            0%, 100% { box-shadow: 0 0 5px rgba(88, 166, 255, 0.3); }
+            50% { box-shadow: 0 0 20px rgba(88, 166, 255, 0.5); }
+        }
+
+        /* Win rate circle */
+        .win-rate-circle {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: conic-gradient(
+                var(--accent-green) calc(var(--win-rate) * 3.6deg),
+                var(--bg-secondary) 0
+            );
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto;
+        }
+
+        .win-rate-inner {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background: var(--bg-card);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .win-rate-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .win-rate-label {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        /* Input */
+        .neo-input {
+            background: var(--bg-secondary);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 10px;
+            padding: 12px 16px;
+            color: var(--text-primary);
+            font-size: 1rem;
+        }
+
+        .neo-input:focus {
+            outline: none;
+            border-color: #a371f7;
+            box-shadow: 0 0 0 3px rgba(163, 113, 247, 0.2);
+        }
+
+        .neo-input::placeholder {
+            color: var(--text-muted);
+        }
+
+        /* Section title */
+        .section-title {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: var(--text-muted);
+            margin-bottom: 15px;
+            font-weight: 600;
+        }
+
+        /* Badge */
+        .badge-neo {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.8rem;
+        }
+
+        .badge-neo.call {
+            background: var(--gradient-call);
+            color: white;
+        }
+
+        .badge-neo.put {
+            background: var(--gradient-put);
+            color: white;
+        }
+
+        /* Confidence bar */
+        .confidence-bar {
+            height: 6px;
+            border-radius: 3px;
+            background: var(--bg-secondary);
+            overflow: hidden;
+            margin-top: 8px;
+        }
+
+        .confidence-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.5s ease;
+        }
+
+        .confidence-fill.high {
+            background: var(--gradient-call);
+        }
+
+        .confidence-fill.medium {
+            background: linear-gradient(90deg, var(--accent-yellow), #e3a008);
+        }
+
+        .confidence-fill.low {
+            background: var(--gradient-put);
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-secondary);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.2);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255,255,255,0.3);
+        }
+
+        /* Notification styles */
+        .notification-bell {
+            position: relative;
+            cursor: pointer;
+            padding: 10px 15px;
+            border-radius: 12px;
+            transition: all 0.3s ease;
+        }
+
+        .notification-bell:hover {
+            background: rgba(163, 113, 247, 0.1);
+        }
+
+        .notification-bell i {
+            font-size: 1.3rem;
+            color: var(--text-secondary);
+        }
+
+        .notification-badge {
+            position: absolute;
+            top: 5px;
+            right: 8px;
+            background: var(--accent-red);
+            color: white;
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 10px;
+            min-width: 18px;
+            text-align: center;
+        }
+
+        .notification-panel {
+            position: absolute;
+            top: 60px;
+            right: 0;
+            width: 380px;
+            max-height: 500px;
+            background: var(--bg-card);
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            border: 1px solid rgba(163, 113, 247, 0.2);
+            z-index: 9999;
+            display: none;
+            overflow: hidden;
+        }
+
+        .notification-panel.show {
+            display: block;
+            animation: slideDown 0.3s ease;
+        }
+
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .notification-header {
+            padding: 18px 20px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(135deg, rgba(163, 113, 247, 0.15) 0%, rgba(163, 113, 247, 0.05) 100%);
+        }
+
+        .notification-header h6 {
+            margin: 0;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .notification-list {
+            max-height: 380px;
+            overflow-y: auto;
+            padding: 10px;
+        }
+
+        .notification-item {
+            padding: 12px 15px;
+            margin-bottom: 8px;
+            border-radius: 12px;
+            background: var(--bg-secondary);
+            border-left: 4px solid;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .notification-item:hover {
+            transform: translateX(5px);
+        }
+
+        .notification-item.signal { border-color: var(--accent-blue); }
+        .notification-item.trade { border-color: var(--accent-green); }
+        .notification-item.risk { border-color: var(--accent-red); }
+        .notification-item.info { border-color: #a371f7; }
+
+        .notification-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 12px;
+        }
+
+        .notification-icon.signal { background: rgba(88, 166, 255, 0.2); color: var(--accent-blue); }
+        .notification-icon.trade { background: rgba(63, 185, 80, 0.2); color: var(--accent-green); }
+        .notification-icon.risk { background: rgba(248, 81, 73, 0.2); color: var(--accent-red); }
+        .notification-icon.info { background: rgba(163, 113, 247, 0.2); color: #a371f7; }
+
+        .notification-title {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: var(--text-primary);
+        }
+
+        .notification-message {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .notification-time {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            margin-top: 5px;
+        }
+
+        .notification-actions {
+            padding: 12px 20px;
+            border-top: 1px solid rgba(255,255,255,0.05);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .notification-settings-btn {
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .notification-settings-btn:hover {
+            background: rgba(255,255,255,0.05);
+            color: var(--text-primary);
+        }
+
+        /* Toast notifications */
+        .notification-toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 350px;
+            background: var(--bg-card);
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            z-index: 10000;
+            border-left: 5px solid;
+            animation: toastSlideIn 0.4s ease;
+        }
+
+        @keyframes toastSlideIn {
+            from { transform: translateX(120%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        .notification-toast.hide {
+            animation: toastSlideOut 0.3s ease forwards;
+        }
+
+        @keyframes toastSlideOut {
+            from { transform: translateX(0); opacity: 1; }
+            to { transform: translateX(120%); opacity: 0; }
+        }
+
+        .notification-toast.signal { border-color: var(--accent-blue); }
+        .notification-toast.trade { border-color: var(--accent-green); }
+        .notification-toast.risk { border-color: var(--accent-red); }
+        .notification-toast.info { border-color: #a371f7; }
+
+        .notification-toast-header {
+            padding: 12px 15px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .notification-toast-body {
+            padding: 0 15px 15px;
+        }
+
+        .notification-toast-close {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 1.2rem;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar navbar-binary sticky-top">
+        <div class="container-fluid px-4">
+            <a class="navbar-brand" href="#">
+                <i class="fas fa-chart-pie me-2"></i>
+                ProTrendEA Binary
+            </a>
+            <div class="d-flex align-items-center gap-3">
+                <!-- Navigation -->
+                <a href="/" class="nav-link-custom">
+                    <i class="fas fa-chart-line me-1"></i> MT5 Forex
+                </a>
+                <a href="/crypto" class="nav-link-custom">
+                    <i class="fab fa-bitcoin me-1"></i> Crypto
+                </a>
+                <a href="/binary" class="nav-link-custom active">
+                    <i class="fas fa-chart-pie me-1"></i> Binary
+                </a>
+                <div class="d-flex align-items-center gap-2 ms-3">
+                    <span class="live-indicator"></span>
+                    <span class="text-muted" id="lastUpdate">En direct</span>
+                </div>
+                <!-- Notification Bell -->
+                <div class="position-relative">
+                    <div class="notification-bell" onclick="toggleNotificationPanel()">
+                        <i class="fas fa-bell"></i>
+                        <span class="notification-badge" id="notificationBadge" style="display: none;">0</span>
+                    </div>
+                    <div class="notification-panel" id="notificationPanel">
+                        <div class="notification-header">
+                            <h6><i class="fas fa-bell me-2"></i>Notifications</h6>
+                            <button class="notification-settings-btn" onclick="clearAllNotifications(event)">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </div>
+                        <div class="notification-list" id="notificationList">
+                            <p class="text-muted text-center py-4">Aucune notification</p>
+                        </div>
+                        <div class="notification-actions">
+                            <span class="text-muted" style="font-size: 0.8rem;" id="notificationCount">0 notifications</span>
+                            <button class="notification-settings-btn" onclick="markAllAsRead(event)">
+                                <i class="fas fa-check-double"></i> Tout lire
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <span id="binaryStatus" class="status-badge status-stopped">
+                    <i class="fas fa-stop"></i> DESACTIVE
+                </span>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid py-4 px-4">
+        <!-- Stats principales -->
+        <div class="row g-4 mb-4">
+            <div class="col-md-3">
+                <div class="neo-card stat-card">
+                    <div class="stat-icon" style="background: var(--gradient-purple);">
+                        <i class="fas fa-wallet"></i>
+                    </div>
+                    <div class="stat-value" id="balance">$0.00</div>
+                    <div class="stat-label">Balance</div>
+                    <small class="text-muted" id="balanceType">PRACTICE</small>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="neo-card stat-card">
+                    <div class="stat-icon" style="background: var(--gradient-call);">
+                        <i class="fas fa-chart-line"></i>
+                    </div>
+                    <div class="stat-value profit-positive" id="dailyProfit">+$0.00</div>
+                    <div class="stat-label">Profit du Jour</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="neo-card stat-card">
+                    <div class="stat-icon" style="background: linear-gradient(135deg, #58a6ff, #388bfd);">
+                        <i class="fas fa-exchange-alt"></i>
+                    </div>
+                    <div class="stat-value" id="tradesToday">0</div>
+                    <div class="stat-label">Trades</div>
+                    <small class="text-muted" id="winsLosses">0W / 0L</small>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="neo-card stat-card">
+                    <div class="win-rate-circle" style="--win-rate: 0;">
+                        <div class="win-rate-inner">
+                            <div class="win-rate-value" id="winRate">0%</div>
+                            <div class="win-rate-label">Win Rate</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <!-- Signaux IA -->
+            <div class="col-lg-4">
+                <div class="neo-card h-100">
+                    <div class="card-header-neo">
+                        <i class="fas fa-brain"></i>
+                        Signaux IA
+                    </div>
+                    <div class="card-body-neo" style="max-height: 450px; overflow-y: auto;">
+                        <div id="signalsContainer">
+                            <p class="text-muted text-center py-4">En attente des signaux...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Trades Actifs -->
+            <div class="col-lg-4">
+                <div class="neo-card h-100">
+                    <div class="card-header-neo">
+                        <i class="fas fa-clock"></i>
+                        Trades Actifs
+                        <span class="badge-neo call ms-auto" id="activeCount">0</span>
+                    </div>
+                    <div class="card-body-neo" style="max-height: 450px; overflow-y: auto;">
+                        <div id="activeTradesContainer">
+                            <p class="text-muted text-center py-4">Aucun trade actif</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controles -->
+            <div class="col-lg-4">
+                <div class="neo-card h-100">
+                    <div class="card-header-neo">
+                        <i class="fas fa-cog"></i>
+                        Controles
+                    </div>
+                    <div class="card-body-neo">
+                        <div class="d-grid gap-3 mb-4">
+                            <button class="neo-btn neo-btn-call" onclick="enableTrading()">
+                                <i class="fas fa-play me-2"></i>Activer Trading
+                            </button>
+                            <button class="neo-btn neo-btn-put" onclick="disableTrading()">
+                                <i class="fas fa-stop me-2"></i>Arreter Trading
+                            </button>
+                        </div>
+
+                        <div class="section-title">Mode Trading</div>
+                        <div class="d-flex gap-2 mb-4">
+                            <button class="neo-btn flex-grow-1" onclick="setMode('PRACTICE')" id="btnPractice">
+                                <i class="fas fa-graduation-cap me-1"></i> Demo
+                            </button>
+                            <button class="neo-btn flex-grow-1" onclick="setMode('REAL')" id="btnReal">
+                                <i class="fas fa-dollar-sign me-1"></i> Reel
+                            </button>
+                        </div>
+
+                        <div class="section-title">Montant par Trade</div>
+                        <div class="d-flex gap-2 mb-4">
+                            <input type="number" class="neo-input flex-grow-1" id="tradeAmount" value="1" min="1">
+                            <button class="neo-btn" onclick="setAmount()">
+                                <i class="fas fa-check"></i>
+                            </button>
+                        </div>
+
+                        <div class="section-title">Expiration</div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button class="neo-btn" onclick="setExpiration(60)">1m</button>
+                            <button class="neo-btn" onclick="setExpiration(300)">5m</button>
+                            <button class="neo-btn" onclick="setExpiration(900)">15m</button>
+                            <button class="neo-btn" onclick="setExpiration(0)">Auto</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Historique -->
+        <div class="row g-4 mt-2">
+            <div class="col-12">
+                <div class="neo-card">
+                    <div class="card-header-neo">
+                        <i class="fas fa-history"></i>
+                        Historique des Trades
+                    </div>
+                    <div class="card-body-neo" style="max-height: 300px; overflow-y: auto;">
+                        <div id="historyContainer">
+                            <p class="text-muted text-center py-4">Aucun trade dans l'historique</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const socket = io();
+        let binaryState = {};
+
+        socket.on('connect', () => {
+            console.log('Connected to server');
+        });
+
+        socket.on('binary_update', (data) => {
+            updateBinaryUI(data);
+        });
+
+        socket.on('state_update', (state) => {
+            if (state.binary) {
+                updateBinaryUI(state.binary);
+            }
+        });
+
+        function updateBinaryUI(data) {
+            if (!data) return;
+            binaryState = data;
+
+            // Status
+            const statusEl = document.getElementById('binaryStatus');
+            if (data.trading_enabled) {
+                statusEl.innerHTML = '<i class="fas fa-play"></i> ACTIF';
+                statusEl.className = 'status-badge status-active';
+            } else {
+                statusEl.innerHTML = '<i class="fas fa-stop"></i> DESACTIVE';
+                statusEl.className = 'status-badge status-stopped';
+            }
+
+            // Balance
+            document.getElementById('balance').textContent = '$' + (data.balance || 0).toLocaleString('en-US', {minimumFractionDigits: 2});
+            document.getElementById('balanceType').textContent = data.balance_type || 'PRACTICE';
+
+            // Profit
+            const profit = data.daily_profit || 0;
+            const profitEl = document.getElementById('dailyProfit');
+            profitEl.textContent = (profit >= 0 ? '+' : '') + '$' + profit.toFixed(2);
+            profitEl.className = 'stat-value ' + (profit >= 0 ? 'profit-positive' : 'profit-negative');
+
+            // Trades
+            document.getElementById('tradesToday').textContent = data.trades_today || 0;
+            document.getElementById('winsLosses').textContent = (data.wins_today || 0) + 'W / ' + (data.losses_today || 0) + 'L';
+
+            // Win Rate
+            const winRate = data.win_rate || 0;
+            document.getElementById('winRate').textContent = winRate.toFixed(1) + '%';
+            document.querySelector('.win-rate-circle').style.setProperty('--win-rate', winRate);
+
+            // Signals
+            updateSignals(data.predictions);
+
+            // Active trades
+            updateActiveTrades(data.active_trades);
+
+            // History
+            updateHistory(data.trade_history);
+
+            // Last update
+            document.getElementById('lastUpdate').textContent = 'Mis a jour: ' + new Date().toLocaleTimeString();
+        }
+
+        function updateSignals(signals) {
+            const container = document.getElementById('signalsContainer');
+            if (!signals || signals.length === 0) {
+                container.innerHTML = '<p class="text-muted text-center py-4">En attente des signaux...</p>';
+                return;
+            }
+
+            let html = '';
+            signals.forEach(sig => {
+                const signalClass = sig.signal === 'CALL' ? 'call' : sig.signal === 'PUT' ? 'put' : 'wait';
+                const icon = sig.signal === 'CALL' ? 'fa-arrow-up' : sig.signal === 'PUT' ? 'fa-arrow-down' : 'fa-minus';
+                const confidence = (sig.confidence * 100).toFixed(0);
+                const confClass = confidence >= 70 ? 'high' : confidence >= 50 ? 'medium' : 'low';
+
+                html += `
+                    <div class="signal-card ${signalClass}">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong style="color: var(--text-primary);">${sig.asset || 'N/A'}</strong>
+                                <span class="badge-neo ${signalClass} ms-2">${sig.signal}</span>
+                            </div>
+                            <i class="fas ${icon}" style="font-size: 1.5rem;"></i>
+                        </div>
+                        <div class="confidence-bar">
+                            <div class="confidence-fill ${confClass}" style="width: ${confidence}%;"></div>
+                        </div>
+                        <small class="text-muted">Confiance: ${confidence}%</small>
+                        ${sig.reasons ? '<br><small class="text-muted">' + sig.reasons.slice(0,3).join(', ') + '</small>' : ''}
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function updateActiveTrades(trades) {
+            const container = document.getElementById('activeTradesContainer');
+            document.getElementById('activeCount').textContent = trades ? trades.length : 0;
+
+            if (!trades || trades.length === 0) {
+                container.innerHTML = '<p class="text-muted text-center py-4">Aucun trade actif</p>';
+                return;
+            }
+
+            let html = '';
+            trades.forEach(trade => {
+                const dirClass = trade.direction === 'CALL' ? 'call' : 'put';
+                html += `
+                    <div class="trade-card open">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <strong>${trade.asset}</strong>
+                            <span class="badge-neo ${dirClass}">${trade.direction}</span>
+                        </div>
+                        <div class="d-flex justify-content-between mt-2">
+                            <small class="text-muted">$${trade.amount}</small>
+                            <small class="text-muted">${trade.expiration}s</small>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function updateHistory(history) {
+            const container = document.getElementById('historyContainer');
+            if (!history || history.length === 0) {
+                container.innerHTML = '<p class="text-muted text-center py-4">Aucun trade dans l\'historique</p>';
+                return;
+            }
+
+            let html = '<div class="row g-2">';
+            history.slice(-20).reverse().forEach(trade => {
+                const resultClass = trade.result === 'WIN' ? 'win' : 'loss';
+                const profit = trade.profit || 0;
+                html += `
+                    <div class="col-md-6">
+                        <div class="trade-card ${resultClass}">
+                            <div class="d-flex justify-content-between">
+                                <span>${trade.asset}</span>
+                                <span class="${profit >= 0 ? 'profit-positive' : 'profit-negative'}">
+                                    ${profit >= 0 ? '+' : ''}$${profit.toFixed(2)}
+                                </span>
+                            </div>
+                            <small class="text-muted">${trade.direction} - ${trade.result}</small>
+                        </div>
+                    </div>
+                `;
+            });
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        function sendCommand(command, params = {}) {
+            socket.emit('send_command', { command, params });
+        }
+
+        function enableTrading() {
+            sendCommand('enable_binary');
+        }
+
+        function disableTrading() {
+            sendCommand('disable_binary');
+        }
+
+        function setMode(mode) {
+            sendCommand('set_binary_mode', { mode });
+        }
+
+        function setAmount() {
+            const amount = parseFloat(document.getElementById('tradeAmount').value);
+            if (amount > 0) {
+                sendCommand('set_binary_amount', { amount });
+            }
+        }
+
+        function setExpiration(seconds) {
+            sendCommand('set_binary_expiration', { expiration: seconds });
+        }
+
+        // Notification system
+        let notifications = [];
+        let unreadCount = 0;
+
+        function toggleNotificationPanel() {
+            const panel = document.getElementById('notificationPanel');
+            panel.classList.toggle('show');
+        }
+
+        function addNotification(type, title, message) {
+            const notification = {
+                id: Date.now(),
+                type, title, message,
+                time: new Date(),
+                read: false
+            };
+            notifications.unshift(notification);
+            unreadCount++;
+            if (notifications.length > 50) notifications = notifications.slice(0, 50);
+            updateNotificationUI();
+            showNotificationToast(notification);
+        }
+
+        function updateNotificationUI() {
+            const badge = document.getElementById('notificationBadge');
+            const list = document.getElementById('notificationList');
+            const count = document.getElementById('notificationCount');
+
+            badge.style.display = unreadCount > 0 ? 'block' : 'none';
+            badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
+            count.textContent = notifications.length + ' notification' + (notifications.length > 1 ? 's' : '');
+
+            if (notifications.length === 0) {
+                list.innerHTML = '<p class="text-muted text-center py-4">Aucune notification</p>';
+                return;
+            }
+
+            let html = '';
+            notifications.forEach(n => {
+                const icons = { signal: 'fa-chart-line', trade: 'fa-exchange-alt', risk: 'fa-exclamation-triangle', info: 'fa-info-circle' };
+                html += `
+                    <div class="notification-item ${n.type} d-flex align-items-start" onclick="notifications.find(x=>x.id===${n.id}).read=true;unreadCount=Math.max(0,unreadCount-1);updateNotificationUI();">
+                        <div class="notification-icon ${n.type}">
+                            <i class="fas ${icons[n.type]}"></i>
+                        </div>
+                        <div>
+                            <div class="notification-title">${n.title}</div>
+                            <div class="notification-message">${n.message}</div>
+                        </div>
+                    </div>
+                `;
+            });
+            list.innerHTML = html;
+        }
+
+        function showNotificationToast(n) {
+            const icons = { signal: 'fa-chart-line', trade: 'fa-exchange-alt', risk: 'fa-exclamation-triangle', info: 'fa-info-circle' };
+            const toast = document.createElement('div');
+            toast.className = `notification-toast ${n.type}`;
+            toast.innerHTML = `
+                <div class="notification-toast-header">
+                    <div class="d-flex align-items-center">
+                        <div class="notification-icon ${n.type} me-2" style="width:30px;height:30px;">
+                            <i class="fas ${icons[n.type]}"></i>
+                        </div>
+                        <strong>${n.title}</strong>
+                    </div>
+                    <button class="notification-toast-close" onclick="this.parentElement.parentElement.remove()">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="notification-toast-body">
+                    <p class="mb-0" style="color:var(--text-secondary);font-size:0.9rem;">${n.message}</p>
+                </div>
+            `;
+            document.body.appendChild(toast);
+            setTimeout(() => { toast.classList.add('hide'); setTimeout(() => toast.remove(), 300); }, 5000);
+        }
+
+        function clearAllNotifications(e) {
+            e.stopPropagation();
+            notifications = [];
+            unreadCount = 0;
+            updateNotificationUI();
+        }
+
+        function markAllAsRead(e) {
+            e.stopPropagation();
+            notifications.forEach(n => n.read = true);
+            unreadCount = 0;
+            updateNotificationUI();
+        }
+
+        socket.on('notification', (data) => {
+            addNotification(data.type, data.title, data.message);
+        });
+
+        socket.on('binary_signal', (data) => {
+            if (data.signal !== 'WAIT' && data.confidence > 0.65) {
+                addNotification('signal', `Signal ${data.signal} - ${data.asset}`, `Confiance: ${(data.confidence*100).toFixed(0)}%`);
+            }
+        });
+
+        socket.on('binary_trade', (data) => {
+            const profit = data.profit >= 0 ? '+' : '';
+            addNotification('trade', `${data.result} - ${data.asset}`, `${data.direction} | ${profit}$${data.profit.toFixed(2)}`);
+        });
+
+        socket.emit('request_update');
+
+        setTimeout(() => {
+            addNotification('info', 'Dashboard Binary connecte', 'Systeme de trading binaire pret.');
+        }, 1000);
+    </script>
+</body>
+</html>

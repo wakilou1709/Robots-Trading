@@ -1,0 +1,207 @@
+# ProTrendEA - Configuration Binance pour Trading Crypto
+# Ce fichier configure les parametres pour le trading de cryptomonnaies
+
+# =============================================================================
+# CONFIGURATION API BINANCE
+# =============================================================================
+api:
+  # Mode testnet (utiliser pour les tests, changer en false pour le live trading)
+  testnet: true
+
+  # URLs API
+  base_url_live: "https://api.binance.com"
+  base_url_testnet: "https://testnet.binance.vision"
+
+  # Websocket URLs
+  ws_url_live: "wss://stream.binance.com:9443/ws"
+  ws_url_testnet: "wss://testnet.binance.vision/ws"
+
+  # Timeout en secondes
+  request_timeout: 30
+
+  # Retries en cas d'erreur
+  max_retries: 3
+  retry_delay: 1  # secondes
+
+# =============================================================================
+# PAIRES DE TRADING CRYPTO
+# =============================================================================
+symbols:
+  - symbol: "BTCUSDT"
+    name: "Bitcoin"
+    shortname: "BTC"
+    min_quantity: 0.00001
+    min_notional: 10.0  # Valeur min en USDT
+    price_decimals: 2
+    quantity_decimals: 5
+
+  - symbol: "ETHUSDT"
+    name: "Ethereum"
+    shortname: "ETH"
+    min_quantity: 0.0001
+    min_notional: 10.0
+    price_decimals: 2
+    quantity_decimals: 4
+
+  - symbol: "SOLUSDT"
+    name: "Solana"
+    shortname: "SOL"
+    min_quantity: 0.01
+    min_notional: 10.0
+    price_decimals: 2
+    quantity_decimals: 2
+
+  - symbol: "XRPUSDT"
+    name: "XRP"
+    shortname: "XRP"
+    min_quantity: 0.1
+    min_notional: 10.0
+    price_decimals: 4
+    quantity_decimals: 1
+
+# =============================================================================
+# PARAMETRES DE TRADING
+# =============================================================================
+trading:
+  # Activer/desactiver le trading automatique
+  enabled: false
+
+  # Mode paper trading (simule les trades sans execution reelle)
+  paper_trading: true
+
+  # Gestion du risque
+  risk:
+    max_position_size_pct: 5.0      # Max % du portefeuille par position
+    max_daily_loss_pct: 3.0          # Perte max journaliere en %
+    max_open_positions: 4            # Nombre max de positions ouvertes
+    stop_loss_pct: 2.0               # Stop loss par defaut en %
+    take_profit_pct: 4.0             # Take profit par defaut en %
+
+  # Seuils de confiance ML pour trading
+  ml_thresholds:
+    min_confidence_to_trade: 0.65    # Confiance min pour entrer en position
+    high_confidence_threshold: 0.80  # Seuil haute confiance (position plus grande)
+
+  # Timing des updates
+  update_interval: 2                  # Intervalle update dashboard en secondes
+  prediction_interval: 30             # Intervalle predictions ML en secondes
+
+# =============================================================================
+# COLLECTE DE DONNEES
+# =============================================================================
+data_collection:
+  # Timeframes pour les donnees historiques
+  timeframes:
+    - interval: "15m"
+      lookback_days: 90       # Donnees a collecter (90 jours)
+
+    - interval: "1h"
+      lookback_days: 180      # 6 mois
+
+    - interval: "4h"
+      lookback_days: 365      # 1 an
+
+    - interval: "1d"
+      lookback_days: 730      # 2 ans
+
+  # Repertoire de stockage
+  output_directory: "data/crypto"
+
+  # Format de sauvegarde
+  save_format: "csv"  # csv ou parquet
+
+# =============================================================================
+# INDICATEURS TECHNIQUES
+# =============================================================================
+indicators:
+  # EMAs
+  ema_fast_period: 8
+  ema_medium_period: 21
+  ema_slow_period: 50
+
+  # RSI
+  rsi_period: 14
+  rsi_oversold: 30
+  rsi_overbought: 70
+
+  # MACD
+  macd_fast: 12
+  macd_slow: 26
+  macd_signal: 9
+
+  # Bollinger Bands
+  bb_period: 20
+  bb_std: 2
+
+  # ADX
+  adx_period: 14
+  adx_threshold: 25  # Seuil pour trend fort
+
+  # ATR
+  atr_period: 14
+
+# =============================================================================
+# MODELES ML CRYPTO
+# =============================================================================
+ml_models:
+  # Repertoire des modeles
+  models_directory: "saved_models/crypto"
+
+  # Configuration des modeles
+  lstm:
+    enabled: true
+    sequence_length: 60
+    hidden_size: 128
+    num_layers: 2
+    dropout: 0.2
+
+  transformer:
+    enabled: true
+    d_model: 64
+    nhead: 4
+    num_layers: 2
+    dropout: 0.1
+
+  xgboost:
+    enabled: true
+    n_estimators: 200
+    max_depth: 6
+    learning_rate: 0.1
+
+  random_forest:
+    enabled: true
+    n_estimators: 150
+    max_depth: 10
+
+  # Poids pour l'ensemble
+  ensemble_weights:
+    lstm: 0.30
+    transformer: 0.25
+    xgboost: 0.25
+    random_forest: 0.20
+
+# =============================================================================
+# ALERTES ET NOTIFICATIONS
+# =============================================================================
+alerts:
+  # Activer les alertes
+  enabled: true
+
+  # Types d'alertes
+  on_trade_open: true
+  on_trade_close: true
+  on_daily_target_reached: true
+  on_max_loss_reached: true
+  on_high_confidence_signal: true
+
+  # Seuil haute confiance pour alerte
+  high_confidence_alert_threshold: 0.85
+
+# =============================================================================
+# LOGGING
+# =============================================================================
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+  file: "logs/binance_bridge.log"
+  max_size_mb: 10
+  backup_count: 5

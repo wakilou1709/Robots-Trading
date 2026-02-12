@@ -1,0 +1,44 @@
+# Environment variables (IMPORTANT - contains API keys)
+.env
+*.env
+
+# API Keys (Smart AI)
+smart_ai/config/api_keys.yaml
+api_keys.yaml
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+logs/
+*.log
+
+# Data files (large)
+data/crypto/*.csv
+data/crypto/*.parquet
+
+# Saved models (can be large)
+# Uncomment if you want to ignore saved models
+# saved_models/
+
+# Temporary files
+*.tmp
+*.temp
+
+# OS files
+.DS_Store
+Thumbs.db

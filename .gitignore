@@ -1,0 +1,58 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+eggs/
+*.egg
+.env
+.venv
+venv/
+ENV/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+logs/
+
+# API Keys (IMPORTANT - never commit)
+**/api_keys.yaml
+**/api_keys.json
+**/.env
+**/secrets.*
+
+# Large model files (exceeding GitHub 100MB limit)
+ML/saved_models/crypto/random_forest/rf_crypto.pkl
+ML/data/crypto/expert_training_data.csv
+*.pkl
+*.h5
+
+# Temporary files
+*.tmp
+*.temp
+.claude/
+nul
+**/nul
+*api_state.json
+
+# MT5 compiled files
+*.ex5
+*.ex4
+
+# Data files (optional - uncomment if data is too large)
+# ML/data/**/*.csv
