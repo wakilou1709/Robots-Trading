@@ -1,14 +1,31 @@
 """
-Smart Feature Engine - 150+ features for expert trading AI
-Combines technical, sentiment, calendar, and fundamental features
+Smart Feature Engine - 275+ features for expert trading AI
+Combines technical, sentiment, calendar, fundamental, social, and expert features
 """
 
 import numpy as np
+import pandas as pd
 from typing import Dict, List, Optional, Tuple
 from datetime import datetime
 import logging
 
 logger = logging.getLogger(__name__)
+
+# Try to import expert module (optional)
+try:
+    from ..experts import ExpertFeatureEngine
+    EXPERT_AVAILABLE = True
+except ImportError:
+    EXPERT_AVAILABLE = False
+    logger.info("Expert modules not available - using base features only")
+
+# Try to import social sentiment (optional)
+try:
+    from ..collectors.social import SocialSentimentAggregator
+    SOCIAL_AVAILABLE = True
+except ImportError:
+    SOCIAL_AVAILABLE = False
+    logger.info("Social sentiment not available")
 
 
 class SmartFeatureEngine:
@@ -49,12 +66,43 @@ class SmartFeatureEngine:
         'EURGBP': ['LONDON']
     }
 
-    def __init__(self):
-        """Initialize smart feature engine."""
+    def __init__(self, enable_expert_features: bool = True,
+                 enable_social_features: bool = True,
+                 account_balance: float = 10000.0):
+        """
+        Initialize smart feature engine.
+
+        Args:
+            enable_expert_features: Enable advanced expert trading features
+            enable_social_features: Enable social media sentiment features
+            account_balance: Account balance for position sizing calculations
+        """
         self.feature_names = []
         self._build_feature_names()
         self._historical_atr: Dict[str, List[float]] = {}
         self._historical_spread: Dict[str, List[float]] = {}
+
+        # Initialize expert feature engine if available
+        self.expert_engine = None
+        self.expert_features_enabled = False
+        if enable_expert_features and EXPERT_AVAILABLE:
+            try:
+                self.expert_engine = ExpertFeatureEngine(account_balance=account_balance)
+                self.expert_features_enabled = True
+                logger.info("ExpertFeatureEngine enabled - 250+ features available")
+            except Exception as e:
+                logger.warning(f"Failed to initialize ExpertFeatureEngine: {e}")
+
+        # Initialize social sentiment collector if available
+        self.social_collector = None
+        self.social_features_enabled = False
+        if enable_social_features and SOCIAL_AVAILABLE:
+            try:
+                self.social_collector = SocialSentimentAggregator()
+                self.social_features_enabled = True
+                logger.info("Social sentiment enabled - +25 features available")
+            except Exception as e:
+                logger.warning(f"Failed to initialize SocialSentimentAggregator: {e}")
 
     def _build_feature_names(self):
         """Build comprehensive list of 150+ feature names."""
@@ -176,9 +224,13 @@ class SmartFeatureEngine:
                        sentiment_features: Optional[Dict[str, float]] = None,
                        calendar_features: Optional[Dict[str, float]] = None,
                        fundamental_features: Optional[Dict[str, float]] = None,
+                       social_features: Optional[Dict[str, float]] = None,
                        symbol: str = 'EURUSD',
                        spread: float = 0.0,
-                       timestamp: Optional[datetime] = None) -> np.ndarray:
+                       timestamp: Optional[datetime] = None,
+                       ohlcv: Optional[pd.DataFrame] = None,
+                       include_expert: bool = True,
+                       include_social: bool = True) -> np.ndarray:
         """
         Create comprehensive feature vector from multiple data sources.
 
@@ -187,12 +239,16 @@ class SmartFeatureEngine:
             sentiment_features: Features from NewsCollector
             calendar_features: Features from CalendarCollector
             fundamental_features: Features from FundamentalCollector
+            social_features: Features from SocialSentimentAggregator (NEW)
             symbol: Trading symbol
             spread: Current spread in points
             timestamp: Current timestamp
+            ohlcv: Optional OHLCV DataFrame for expert features
+            include_expert: Include expert features (SMC, Order Flow, etc.)
+            include_social: Include social media sentiment features (NEW)
 
         Returns:
-            numpy array with 150+ features
+            numpy array with 275+ features (150 base + 100+ expert + 25 social)
         """
         features = {}
 
@@ -203,6 +259,8 @@ class SmartFeatureEngine:
             calendar_features = self._get_default_calendar_features()
         if fundamental_features is None:
             fundamental_features = self._get_default_fundamental_features()
+        if social_features is None:
+            social_features = self._get_social_features(symbol) if include_social else {}
         if timestamp is None:
             timestamp = datetime.now()
 
@@ -287,8 +345,44 @@ class SmartFeatureEngine:
         # 15. Regime features
         features.update(self._create_regime_features(features))
 
+        # 16. Social sentiment features (NEW)
+        if social_features:
+            features.update(social_features)
+
         # Build feature vector in correct order
         feature_vector = [features.get(name, 0.0) for name in self.feature_names]
+
+        # Add expert features if available
+        expert_features = {}
+        if include_expert and self.expert_features_enabled and self.expert_engine:
+            try:
+                # Create OHLCV from raw data if not provided
+                if ohlcv is None and 'price_close' in raw_data:
+                    # Create minimal OHLCV data
+                    ohlcv = pd.DataFrame({
+                        'open': [raw_data.get('price_open', raw_data['price_close'])],
+                        'high': [raw_data.get('price_high', raw_data['price_close'])],
+                        'low': [raw_data.get('price_low', raw_data['price_close'])],
+                        'close': [raw_data['price_close']],
+                        'volume': [raw_data.get('volume', 1000)]
+                    })
+
+                if ohlcv is not None:
+                    expert_features = self.expert_engine.get_all_features(
+                        symbol=symbol,
+                        ohlcv=ohlcv,
+                        current_price=raw_data.get('price_close', 0),
+                        current_spread=spread,
+                        current_volume=raw_data.get('volume', 1.0),
+                        avg_volume=raw_data.get('avg_volume', 1.0),
+                        atr=raw_data.get('atr_value', 0.001),
+                        avg_atr=raw_data.get('avg_atr', 0.001)
+                    )
+                    # Append expert features to vector
+                    feature_vector.extend(list(expert_features.values()))
+
+            except Exception as e:
+                logger.warning(f"Error getting expert features: {e}")
 
         return np.array(feature_vector, dtype=np.float32)
 
@@ -754,15 +848,108 @@ class SmartFeatureEngine:
             'fundamental_score': 0.0
         }
 
+    def _get_social_features(self, symbol: str) -> Dict[str, float]:
+        """
+        Get social media sentiment features for symbol.
+
+        NEW: Real-time sentiment from Twitter/Reddit.
+
+        Args:
+            symbol: Trading symbol (e.g., 'EURUSD')
+
+        Returns:
+            Dict of social sentiment features
+        """
+        if not self.social_features_enabled or not self.social_collector:
+            return self._get_default_social_features()
+
+        try:
+            # Determine market type (forex by default for this engine)
+            return self.social_collector.generate_features(symbol, market='forex')
+        except Exception as e:
+            logger.warning(f"Social features error for {symbol}: {e}")
+            return self._get_default_social_features()
+
+    def _get_default_social_features(self) -> Dict[str, float]:
+        """Return default social features when collector unavailable."""
+        return {
+            'social_sentiment_score': 0.0,
+            'social_confidence': 0.0,
+            'social_volume_norm': 0.0,
+            'social_bullish_ratio': 0.5,
+            'social_bearish_ratio': 0.5,
+            'twitter_sentiment': 0.0,
+            'reddit_sentiment': 0.0,
+            'twitter_volume_norm': 0.0,
+            'reddit_mentions_norm': 0.0,
+            'social_signals_agree': 0,
+            'social_signal_bullish': 0,
+            'social_signal_bearish': 0,
+            'social_signal_strong': 0,
+            'social_momentum': 0.0,
+            'social_acceleration': 0.0,
+            'social_volume_change': 0.0,
+            'social_extreme_bullish': 0,
+            'social_extreme_bearish': 0,
+            'social_bullish_exhaustion': 0,
+            'social_bearish_exhaustion': 0,
+            'social_divergence': 0.0,
+            'social_same_direction': 0,
+            'social_high_divergence': 0,
+            'social_contrarian_buy': 0,
+            'social_contrarian_sell': 0
+        }
+
     def parse_mql5_features(self, feature_array: List[float]) -> Dict[str, float]:
         """Parse feature array from MQL5 into dictionary."""
         if len(feature_array) != len(self.RAW_FEATURES):
             raise ValueError(f"Expected {len(self.RAW_FEATURES)} features, got {len(feature_array)}")
         return dict(zip(self.RAW_FEATURES, feature_array))
 
-    def get_feature_count(self) -> int:
+    def get_feature_count(self, include_expert: bool = True) -> int:
         """Get total number of features."""
-        return len(self.feature_names)
+        base_count = len(self.feature_names)
+        if include_expert and self.expert_features_enabled:
+            return base_count + 100  # Approximate expert feature count
+        return base_count
+
+    def get_expert_analysis(self, symbol: str, ohlcv: pd.DataFrame,
+                           current_price: float, current_spread: float,
+                           current_volume: float = 1.0, avg_volume: float = 1.0,
+                           atr: float = 0.001, avg_atr: float = 0.001):
+        """
+        Get expert analysis results.
+
+        Returns:
+            ExpertAnalysis object with all insights, or None if unavailable
+        """
+        if not self.expert_features_enabled or not self.expert_engine:
+            return None
+
+        try:
+            return self.expert_engine.analyze(
+                symbol=symbol,
+                ohlcv=ohlcv,
+                current_price=current_price,
+                current_spread=current_spread,
+                current_volume=current_volume,
+                avg_volume=avg_volume,
+                atr=atr,
+                avg_atr=avg_atr
+            )
+        except Exception as e:
+            logger.warning(f"Expert analysis error: {e}")
+            return None
+
+    def start_expert_updates(self, symbols: List[str]):
+        """Start background updates for expert modules."""
+        if self.expert_engine:
+            self.expert_engine.start_background_updates(symbols)
+
+    def stop_expert_updates(self):
+        """Stop background updates for expert modules."""
+        if self.expert_engine:
+            self.expert_engine.stop_background_updates()
 
     def get_feature_names(self) -> List[str]:
         """Get list of all feature names."""

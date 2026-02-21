@@ -16,9 +16,23 @@ import logging
 # Add parent directory to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# Import Risk Manager
+try:
+    from smart_ai.risk_manager import get_risk_manager
+    risk_manager = get_risk_manager()
+    RISK_MANAGER_AVAILABLE = True
+except ImportError:
+    risk_manager = None
+    RISK_MANAGER_AVAILABLE = False
+
 app = Flask(__name__, template_folder='templates', static_folder='static')
-app.config['SECRET_KEY'] = 'protrendea_secret_key'
-socketio = SocketIO(app, cors_allowed_origins="*")
+app.config['SECRET_KEY'] = os.environ.get('FLASK_SECRET_KEY', os.urandom(24).hex())
+socketio = SocketIO(app, cors_allowed_origins=[
+    "http://localhost:*",
+    "http://127.0.0.1:*",
+    "http://localhost:5000",
+    "http://127.0.0.1:5000",
+])
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -277,6 +291,11 @@ def index():
     return render_template('dashboard.html')
 
 
+@app.route('/unified')
+def unified():
+    return render_template('dashboard_unified.html')
+
+
 @app.route('/crypto')
 def crypto():
     return render_template('dashboard_crypto.html')
@@ -285,6 +304,16 @@ def crypto():
 @app.route('/binary')
 def binary():
     return render_template('dashboard_binary.html')
+
+
+@app.route('/gold')
+def gold():
+    return render_template('dashboard_gold.html')
+
+
+@app.route('/indices')
+def indices():
+    return render_template('dashboard_indices.html')
 
 
 @app.route('/api/state')
@@ -872,6 +901,133 @@ def check_objectives():
         )
 
 # ============================================================================
+# API POUR RISK MANAGER
+# ============================================================================
+@app.route('/api/risk/summary')
+def risk_summary():
+    """Get global risk summary"""
+    if not RISK_MANAGER_AVAILABLE:
+        return jsonify({'error': 'Risk Manager not available'}), 503
+
+    return jsonify(risk_manager.get_risk_summary())
+
+@app.route('/api/risk/can_trade/<system>')
+def risk_can_trade(system):
+    """Check if a system can trade"""
+    if not RISK_MANAGER_AVAILABLE:
+        return jsonify({'error': 'Risk Manager not available'}), 503
+
+    trade_size = request.args.get('size', 0, type=float)
+    allowed, reason = risk_manager.can_trade(system, trade_size)
+
+    return jsonify({
+        'system': system,
+        'allowed': allowed,
+        'reason': reason
+    })
+
+@app.route('/api/risk/emergency_stop', methods=['POST'])
+def risk_emergency_stop():
+    """Trigger emergency stop"""
+    if not RISK_MANAGER_AVAILABLE:
+        return jsonify({'error': 'Risk Manager not available'}), 503
+
+    risk_manager.emergency_stop_all()
+    socketio.emit('risk_event', {'type': 'emergency_stop', 'timestamp': datetime.now().isoformat()})
+
+    return jsonify({'success': True, 'message': 'Emergency stop activated'})
+
+@app.route('/api/risk/resume', methods=['POST'])
+def risk_resume():
+    """Resume trading after emergency stop"""
+    if not RISK_MANAGER_AVAILABLE:
+        return jsonify({'error': 'Risk Manager not available'}), 503
+
+    risk_manager.resume_trading()
+    socketio.emit('risk_event', {'type': 'trading_resumed', 'timestamp': datetime.now().isoformat()})
+
+    return jsonify({'success': True, 'message': 'Trading resumed'})
+
+@app.route('/api/risk/pause', methods=['POST'])
+def risk_pause():
+    """Pause trading temporarily"""
+    if not RISK_MANAGER_AVAILABLE:
+        return jsonify({'error': 'Risk Manager not available'}), 503
+
+    minutes = request.json.get('minutes', 30) if request.json else 30
+    risk_manager.pause_trading(minutes)
+    socketio.emit('risk_event', {'type': 'trading_paused', 'minutes': minutes, 'timestamp': datetime.now().isoformat()})
+
+    return jsonify({'success': True, 'message': f'Trading paused for {minutes} minutes'})
+
+@app.route('/api/risk/update_system', methods=['POST'])
+def risk_update_system():
+    """Update system state for risk tracking"""
+    if not RISK_MANAGER_AVAILABLE:
+        return jsonify({'error': 'Risk Manager not available'}), 503
+
+    data = request.json
+    system = data.get('system')
+    if not system:
+        return jsonify({'error': 'System name required'}), 400
+
+    risk_manager.update_system_state(system, data)
+
+    return jsonify({'success': True})
+
+@app.route('/api/risk/set_limits', methods=['POST'])
+def risk_set_limits():
+    """Update risk limits"""
+    if not RISK_MANAGER_AVAILABLE:
+        return jsonify({'error': 'Risk Manager not available'}), 503
+
+    data = request.json
+    limits = risk_manager.limits
+
+    if 'max_total_exposure_pct' in data:
+        limits.max_total_exposure_pct = data['max_total_exposure_pct']
+    if 'max_system_exposure_pct' in data:
+        limits.max_system_exposure_pct = data['max_system_exposure_pct']
+    if 'max_daily_loss_pct' in data:
+        limits.max_daily_loss_pct = data['max_daily_loss_pct']
+    if 'max_drawdown_pct' in data:
+        limits.max_drawdown_pct = data['max_drawdown_pct']
+    if 'max_consecutive_losses' in data:
+        limits.max_consecutive_losses = data['max_consecutive_losses']
+    if 'max_trades_per_day' in data:
+        limits.max_trades_per_day = data['max_trades_per_day']
+
+    return jsonify({'success': True, 'limits': {
+        'max_total_exposure_pct': limits.max_total_exposure_pct,
+        'max_system_exposure_pct': limits.max_system_exposure_pct,
+        'max_daily_loss_pct': limits.max_daily_loss_pct,
+        'max_drawdown_pct': limits.max_drawdown_pct
+    }})
+
+@app.route('/api/risk/activate_system', methods=['POST'])
+def risk_activate_system():
+    """Activate or deactivate a trading system"""
+    if not RISK_MANAGER_AVAILABLE:
+        return jsonify({'error': 'Risk Manager not available'}), 503
+
+    data = request.json
+    system = data.get('system')
+    active = data.get('active', True)
+
+    if system in risk_manager.systems:
+        risk_manager.systems[system].active = active
+        socketio.emit('risk_event', {
+            'type': 'system_status_changed',
+            'system': system,
+            'active': active,
+            'timestamp': datetime.now().isoformat()
+        })
+        return jsonify({'success': True, 'system': system, 'active': active})
+
+    return jsonify({'error': 'Unknown system'}), 400
+
+
+# ============================================================================
 # THREAD DE MISE À JOUR
 # ============================================================================
 def background_updater():
@@ -887,6 +1043,10 @@ def background_updater():
 
             # Broadcast périodique
             socketio.emit('state_update', trading_state.to_dict())
+
+            # Broadcast risk summary if available
+            if RISK_MANAGER_AVAILABLE:
+                socketio.emit('risk_update', risk_manager.get_risk_summary())
 
         except Exception as e:
             logger.error(f"Erreur updater: {e}")
@@ -906,13 +1066,23 @@ def main():
     updater_thread = threading.Thread(target=background_updater, daemon=True)
     updater_thread.start()
 
+    # Start Risk Manager monitoring if available
+    if RISK_MANAGER_AVAILABLE:
+        risk_manager.start_monitoring()
+        logger.info("  Risk Manager: Actif")
+    else:
+        logger.info("  Risk Manager: Non disponible")
+
     logger.info("="*60)
     logger.info("  ProTrendEA Dashboard - Interface de Contrôle")
     logger.info("="*60)
     logger.info("  Dashboards disponibles:")
-    logger.info("    - MT5 Forex:   http://localhost:5000")
-    logger.info("    - Crypto:      http://localhost:5000/crypto")
-    logger.info("    - Binaire:     http://localhost:5000/binary")
+    logger.info("    - Command Center: http://localhost:5000/unified")
+    logger.info("    - MT5 Forex:      http://localhost:5000")
+    logger.info("    - Gold:           http://localhost:5000/gold")
+    logger.info("    - Crypto:         http://localhost:5000/crypto")
+    logger.info("    - Binary:         http://localhost:5000/binary")
+    logger.info("    - Indices:        http://localhost:5000/indices")
     logger.info("="*60)
 
     # Lance le serveur

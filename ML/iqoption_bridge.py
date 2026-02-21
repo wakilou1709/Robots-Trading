@@ -440,13 +440,21 @@ class IQOptionBridge:
         self.consecutive_losses = 0
         self.active_trades = {}
 
+        # Martingale state
+        self.martingale_step = 0
+        self.martingale_base_amount = self.config.get('trading', {}).get('default_amount', 2.0)
+        self.current_amount = self.martingale_base_amount
+
         # Indicateurs et signaux
         self.indicators = BinaryIndicators()
         self.signal_generator = BinarySignalGenerator(self.config.get('ml', {}))
 
         # Historique
         self.trade_history = deque(maxlen=100)
-        self.predictions = []
+        self.predictions = deque(maxlen=500)
+
+        # Thread lock for active_trades access
+        self._trades_lock = threading.Lock()
 
         # Dashboard URL
         self.dashboard_url = self.config.get('dashboard', {}).get('url', 'http://localhost:5000')
@@ -515,6 +523,61 @@ class IQOptionBridge:
             self.balance = self.api.get_balance()
         return self.balance
 
+    def get_martingale_amount(self):
+        """
+        Calcule le montant selon la strategie Martingale.
+
+        WARNING: For Martingale to recover losses with binary options,
+        the multiplier must satisfy: multiplier >= (1 + 1/payout).
+        For 80% payout: need multiplier >= 2.25 (not 1.5!).
+        With multiplier=1.5 and payout=80%, a win after 1 loss still nets a loss.
+        """
+        martingale_config = self.config.get('trading', {}).get('martingale', {})
+
+        if not martingale_config.get('enabled', False):
+            return self.martingale_base_amount
+
+        multiplier = martingale_config.get('multiplier', 1.5)
+        max_steps = martingale_config.get('max_steps', 4)
+        payout = self.config.get('trading', {}).get('payout_rate', 0.80)
+
+        # Validate Martingale math
+        min_multiplier = 1 + 1 / payout if payout > 0 else 2.0
+        if multiplier < min_multiplier:
+            logger.warning(
+                f"Martingale multiplier ({multiplier}) too low for {payout*100:.0f}% payout. "
+                f"Need >= {min_multiplier:.2f} to recover losses. "
+                f"Current setup will NOT recover after a loss."
+            )
+
+        if self.martingale_step >= max_steps:
+            # Reset si max steps atteint
+            logger.warning(f"Martingale max steps ({max_steps}) atteint - Reset")
+            self.martingale_step = 0
+            self.current_amount = self.martingale_base_amount
+            return self.current_amount
+
+        # Calcul: base * (multiplier ^ step)
+        self.current_amount = self.martingale_base_amount * (multiplier ** self.martingale_step)
+
+        # Limite max
+        max_amount = self.config.get('trading', {}).get('max_amount', 50.0)
+        self.current_amount = min(self.current_amount, max_amount)
+
+        logger.info(f"Martingale Step {self.martingale_step}: Mise ${self.current_amount:.2f}")
+        return self.current_amount
+
+    def reset_martingale(self):
+        """Reset la sequence Martingale apres un gain"""
+        self.martingale_step = 0
+        self.current_amount = self.martingale_base_amount
+        logger.info("Martingale RESET - Retour a la mise de base")
+
+    def advance_martingale(self):
+        """Avance d'un step dans la sequence Martingale apres une perte"""
+        self.martingale_step += 1
+        logger.info(f"Martingale avance au step {self.martingale_step}")
+
     def get_candles(self, asset, timeframe=60, count=100):
         """Recupere les bougies historiques
 
@@ -530,9 +593,19 @@ class IQOptionBridge:
             candles = self.api.get_candles(asset, timeframe, count, time.time())
             if candles:
                 df = pd.DataFrame(candles)
-                df.columns = ['timestamp', 'open', 'close', 'high', 'low', 'volume']
-                df['timestamp'] = pd.to_datetime(df['timestamp'], unit='s')
-                return df
+                # Handle different API formats
+                if 'from' in df.columns:
+                    df = df.rename(columns={'from': 'timestamp'})
+                if 'at' in df.columns:
+                    df = df.rename(columns={'at': 'timestamp'})
+                # Ensure required columns exist
+                required = ['open', 'close', 'high', 'low']
+                if all(col in df.columns for col in required):
+                    if 'volume' not in df.columns:
+                        df['volume'] = 0
+                    if 'timestamp' in df.columns:
+                        df['timestamp'] = pd.to_datetime(df['timestamp'], unit='s')
+                    return df[['timestamp', 'open', 'high', 'low', 'close', 'volume']]
         except Exception as e:
             logger.error(f"Erreur recuperation candles {asset}: {e}")
 
@@ -626,6 +699,8 @@ class IQOptionBridge:
                     trade_info['result'] = 'WIN'
                     trade_info['profit'] = result
                     logger.info(f"Trade {trade_id} GAGNANT! +${result:.2f}")
+                    # Reset Martingale apres gain
+                    self.reset_martingale()
                 else:
                     # Trade perdant
                     self.losses_today += 1
@@ -634,6 +709,8 @@ class IQOptionBridge:
                     trade_info['result'] = 'LOSS'
                     trade_info['profit'] = result
                     logger.info(f"Trade {trade_id} PERDANT! {result:.2f}")
+                    # Avance Martingale apres perte
+                    self.advance_martingale()
 
                 trade_info['status'] = 'CLOSED'
                 self.trade_history.append(trade_info)
@@ -698,7 +775,7 @@ class IQOptionBridge:
             'consecutive_losses': self.consecutive_losses,
             'active_trades': list(self.active_trades.values()),
             'trade_history': list(self.trade_history)[-20:],
-            'predictions': self.predictions[-10:],
+            'predictions': list(self.predictions)[-10:],
             'last_update': datetime.now().isoformat()
         }
 
@@ -720,19 +797,29 @@ class IQOptionBridge:
         prediction_interval = self.config.get('ml', {}).get('prediction_interval', 30)
         min_confidence = self.config.get('ml', {}).get('min_confidence', 0.70)
 
+        # Exponential backoff state for reconnection
+        reconnect_delay = 10
+        max_reconnect_delay = 300
+        consecutive_errors = 0
+        max_consecutive_errors = 20
+
         while True:
             try:
                 if not self.connected:
                     logger.warning("Non connecte, tentative de reconnexion...")
                     if not self.connect():
-                        time.sleep(10)
+                        logger.warning(f"Reconnexion echouee, attente {reconnect_delay}s...")
+                        time.sleep(reconnect_delay)
+                        reconnect_delay = min(reconnect_delay * 2, max_reconnect_delay)
                         continue
+                    # Reset backoff on successful connection
+                    reconnect_delay = 10
 
                 # Met a jour le solde
                 self.get_balance()
 
                 # Analyse chaque actif
-                self.predictions = []
+                self.predictions.clear()
                 best_signal = None
                 best_confidence = 0
 
@@ -746,20 +833,46 @@ class IQOptionBridge:
                             best_signal = signal
                             best_confidence = signal['confidence']
 
+                # Verifie si objectif journalier atteint
+                daily_target = self.balance * self.config.get('risk_management', {}).get('daily_target_pct', 30.0) / 100
+                if self.daily_profit >= daily_target:
+                    logger.info(f"OBJECTIF JOURNALIER ATTEINT! +${self.daily_profit:.2f}")
+                    if self.config.get('risk_management', {}).get('stop_on_daily_target', True):
+                        continue
+
                 # Place un trade si signal fort
                 if self.trading_enabled and best_signal and best_confidence >= min_confidence:
                     direction = 'call' if best_signal['signal'] == 'CALL' else 'put'
-                    amount = self.config.get('trading', {}).get('default_amount', 1.0)
-                    expiration = self.config.get('trading', {}).get('default_expiration', 300)
+                    # Utilise le montant Martingale
+                    amount = self.get_martingale_amount()
 
-                    self.place_trade(best_signal['asset'], direction, amount, expiration)
+                    # Validate amount against account balance
+                    current_balance = self.get_balance()
+                    max_trade_pct = self.config.get('risk_management', {}).get('max_trade_pct', 10.0)
+                    max_allowed = current_balance * max_trade_pct / 100
+                    if amount > max_allowed:
+                        logger.warning(
+                            f"Montant {amount:.2f} depasse {max_trade_pct}% du solde "
+                            f"({current_balance:.2f}). Limite a {max_allowed:.2f}"
+                        )
+                        amount = max_allowed
+                    if amount < 1.0:
+                        logger.warning(f"Montant trop faible ({amount:.2f}), trade ignore")
+                    else:
+                        expiration = self.config.get('trading', {}).get('default_expiration', 300)
+                        self.place_trade(best_signal['asset'], direction, amount, expiration)
 
-                # Verifie les trades en cours
-                for trade_id in list(self.active_trades.keys()):
+                # Verifie les trades en cours (thread-safe)
+                with self._trades_lock:
+                    trade_ids = list(self.active_trades.keys())
+                for trade_id in trade_ids:
                     self.check_trade_result(trade_id)
 
                 # Envoie au dashboard
                 self.send_to_dashboard(self.get_state())
+
+                # Reset error counter on success
+                consecutive_errors = 0
 
                 time.sleep(prediction_interval)
 
@@ -767,8 +880,15 @@ class IQOptionBridge:
                 logger.info("Arret demande...")
                 break
             except Exception as e:
-                logger.error(f"Erreur boucle principale: {e}")
-                time.sleep(5)
+                consecutive_errors += 1
+                logger.error(f"Erreur boucle principale ({consecutive_errors}): {e}")
+                if consecutive_errors >= max_consecutive_errors:
+                    logger.critical(
+                        f"Trop d'erreurs consecutives ({consecutive_errors}), arret."
+                    )
+                    break
+                backoff = min(5 * (2 ** min(consecutive_errors, 6)), max_reconnect_delay)
+                time.sleep(backoff)
 
         self.disconnect()
 

@@ -60,3 +60,19 @@ fredapi>=0.5.0
 # Optional: FinBERT for advanced sentiment analysis
 # transformers>=4.0.0
 # torch>=1.10.0  # Already included above
+
+# ============================================
+# Social Media Sentiment (NEW)
+# ============================================
+
+# Reddit API
+praw>=7.7.0
+
+# Optional: Lightweight Twitter scraping (no API needed)
+# snscrape>=0.7.0
+
+# NLP for sentiment analysis
+nltk>=3.8.0
+
+# LightGBM (faster gradient boosting)
+lightgbm>=4.0.0

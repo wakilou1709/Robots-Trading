@@ -4,8 +4,8 @@
 
 # Connexion IQ Option
 connection:
-  email: "votre_email@example.com"
-  password: "votre_mot_de_passe"
+  email: "wakiloud@gmail.com"
+  password: "@Dawakloo1987"
   mode: "PRACTICE"  # PRACTICE ou REAL
 
 # Actifs a trader
@@ -41,10 +41,10 @@ assets:
   indices:
     - symbol: "SPX"
       name: "S&P 500"
-      enabled: true
+      enabled: false  # Non disponible sur IQ Option
     - symbol: "NASDAQ"
       name: "NASDAQ 100"
-      enabled: true
+      enabled: false  # Non disponible sur IQ Option
 
   commodities:
     - symbol: "XAUUSD"
@@ -54,21 +54,23 @@ assets:
       name: "Silver"
       enabled: true
 
-# Parametres de trading
+# Parametres de trading - OPTIMISE POUR $100/JOUR
 trading:
   # Montant par trade (en devise du compte)
-  default_amount: 1.0
+  default_amount: 2.0
   min_amount: 1.0
-  max_amount: 100.0
+  max_amount: 50.0
 
   # Pourcentage du solde par trade
-  risk_per_trade_pct: 2.0
+  risk_per_trade_pct: 2.5
 
-  # Mode Martingale (dangereux, desactive par defaut)
+  # Mode Martingale MODIFIEE (version securisee)
   martingale:
-    enabled: false
-    multiplier: 2.0
-    max_steps: 3
+    enabled: true
+    multiplier: 1.5        # Plus sur que 2.0
+    max_steps: 4           # Max 4 etapes puis reset
+    reset_on_win: true     # Retour a mise de base apres gain
+    stop_on_max_loss: true # Arret si max steps atteint
 
   # Durees d'expiration disponibles (en secondes)
   expirations:
@@ -80,10 +82,10 @@ trading:
   auto_expiration: true
   default_expiration: 300  # 5 minutes par defaut
 
-# Parametres ML
+# Parametres ML - OPTIMISE POUR HAUTE PRECISION
 ml:
   # Confiance minimale pour placer un trade
-  min_confidence: 0.70
+  min_confidence: 0.68  # Legerement plus bas pour plus de trades
 
   # Filtrer les signaux contradictoires
   filter_conflicting_signals: true
@@ -92,24 +94,27 @@ ml:
   min_confirmations: 2
 
   # Intervalle entre predictions (secondes)
-  prediction_interval: 30
+  prediction_interval: 20  # Plus rapide
 
-# Gestion du risque
+# Gestion du risque - OBJECTIF $100/JOUR
 risk_management:
   # Pertes consecutives max avant pause
-  max_consecutive_losses: 3
+  max_consecutive_losses: 4  # Permet Martingale 4 steps
 
   # Perte journaliere max (% du solde)
-  max_daily_loss_pct: 10.0
+  max_daily_loss_pct: 15.0  # $50 max sur $300+
 
   # Profit journalier cible (% du solde)
-  daily_target_pct: 5.0
+  daily_target_pct: 30.0  # Vise $100 sur $300+
+
+  # Stop trading quand objectif atteint
+  stop_on_daily_target: true
 
   # Nombre max de trades par jour
-  max_trades_per_day: 50
+  max_trades_per_day: 40
 
   # Pause apres perte max (minutes)
-  pause_after_max_loss: 60
+  pause_after_max_loss: 30  # Pause plus courte
 
   # Heures de trading (format 24h, UTC)
   trading_hours:

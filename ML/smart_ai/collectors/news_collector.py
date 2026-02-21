@@ -434,8 +434,17 @@ class NewsCollector(BaseCollector):
         if currency:
             recent = [n for n in recent if currency in n.get('currencies', [])]
 
-        # Sort by publish time
-        recent.sort(key=lambda x: x.get('published', datetime.min), reverse=True)
+        # Sort by publish time (handle timezone-aware/naive datetime mix)
+        def get_sort_time(item):
+            pub = item.get('published')
+            if pub is None:
+                return datetime.min
+            # Convert to naive datetime for comparison
+            if hasattr(pub, 'tzinfo') and pub.tzinfo is not None:
+                return pub.replace(tzinfo=None)
+            return pub
+
+        recent.sort(key=get_sort_time, reverse=True)
 
         return recent[:limit]
 

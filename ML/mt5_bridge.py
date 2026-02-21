@@ -142,7 +142,7 @@ def check_ml_server():
         result = sock.connect_ex(('127.0.0.1', 5555))
         sock.close()
         return result == 0
-    except:
+    except Exception:
         return False
 
 def calculate_indicators(rates):

@@ -30,7 +30,7 @@ FRED_SERIES = {
     # Interest Rates
     'USD_RATE': 'FEDFUNDS',           # Fed Funds Rate
     'EUR_RATE': 'ECBMRRFR',           # ECB Main Refinancing Rate
-    'GBP_RATE': 'BOEBR',              # Bank of England Rate
+    'GBP_RATE': 'IR3TIB01GBM156N',    # UK 3-Month Interbank Rate
     'JPY_RATE': 'IRSTCI01JPM156N',    # Japan Short-term Rate
     'AUD_RATE': 'IRSTCI01AUM156N',    # Australia Short-term Rate
     'CAD_RATE': 'IRSTCB01CAM156N',    # Canada Short-term Rate

@@ -401,14 +401,22 @@ class NoTradeDetector:
         if not should_avoid:
             return "Market conditions favorable for trading"
 
+        # Format hours safely
+        hours_to_news = details.get('hours_to_news', 0)
+        hours_str = f"{hours_to_news:.1f}" if isinstance(hours_to_news, (int, float)) else str(hours_to_news)
+
+        # Format quality score safely
+        quality_score = details.get('quality_score', 0)
+        quality_str = f"{quality_score}" if isinstance(quality_score, (int, float)) else str(quality_score)
+
         recommendations = {
-            NoTradeReason.HIGH_IMPACT_NEWS: f"Wait until after news release (in {details.get('hours_to_news', '?'):.1f}h)",
+            NoTradeReason.HIGH_IMPACT_NEWS: f"Wait until after news release (in {hours_str}h)",
             NoTradeReason.CHOPPY_MARKET: "Market is choppy - wait for clearer trend",
             NoTradeReason.SPREAD_TOO_WIDE: "Spread is abnormally wide - wait for normalization",
             NoTradeReason.BAD_SESSION: f"Avoid trading {details.get('session', 'this session')} for this pair",
             NoTradeReason.EXTREME_VOLATILITY: "Extreme volatility - reduce size or wait",
             NoTradeReason.CONFLICTING_SIGNALS: "Indicators are conflicting - wait for alignment",
-            NoTradeReason.LOW_QUALITY_SCORE: f"Setup quality too low ({details.get('quality_score', '?')}/100)",
+            NoTradeReason.LOW_QUALITY_SCORE: f"Setup quality too low ({quality_str}/100)",
             NoTradeReason.WEEKEND_CLOSE: "Market closing soon - avoid new positions",
             NoTradeReason.POST_NEWS_VOLATILITY: "Recent news event - wait for volatility to settle",
             NoTradeReason.MULTIPLE_REASONS: f"Multiple risk factors present ({len(reasons)})"

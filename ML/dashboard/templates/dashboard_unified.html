@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trading Command Center - All Systems</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0d1117;
+            --bg-secondary: #161b22;
+            --bg-tertiary: #21262d;
+            --text-primary: #f0f6fc;
+            --text-secondary: #8b949e;
+            --accent-green: #238636;
+            --accent-green-light: #3fb950;
+            --accent-red: #da3633;
+            --accent-red-light: #f85149;
+            --accent-blue: #1f6feb;
+            --accent-blue-light: #58a6ff;
+            --accent-yellow: #d29922;
+            --accent-purple: #8957e5;
+            --border-color: #30363d;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        /* Header */
+        .header {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            padding: 1rem 2rem;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-title {
+            font-size: 1.5rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .header-title i {
+            color: var(--accent-blue-light);
+        }
+
+        .status-badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 2rem;
+            font-size: 0.75rem;
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .status-online {
+            background: rgba(35, 134, 54, 0.2);
+            color: var(--accent-green-light);
+        }
+
+        .status-offline {
+            background: rgba(218, 54, 51, 0.2);
+            color: var(--accent-red-light);
+        }
+
+        /* Main Grid */
+        .main-container {
+            padding: 1.5rem;
+            max-width: 1800px;
+            margin: 0 auto;
+        }
+
+        /* Summary Cards */
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .summary-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 0.5rem;
+            padding: 1.25rem;
+        }
+
+        .summary-card-title {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.5rem;
+        }
+
+        .summary-card-value {
+            font-size: 1.75rem;
+            font-weight: 600;
+        }
+
+        .summary-card-change {
+            font-size: 0.875rem;
+            margin-top: 0.25rem;
+        }
+
+        .text-profit { color: var(--accent-green-light); }
+        .text-loss { color: var(--accent-red-light); }
+
+        /* System Cards */
+        .systems-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .system-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 0.5rem;
+            overflow: hidden;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .system-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .system-card-header {
+            padding: 1rem 1.25rem;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .system-name {
+            font-weight: 600;
+            font-size: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .system-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 0.375rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+        }
+
+        .icon-forex { background: linear-gradient(135deg, #1f6feb, #58a6ff); }
+        .icon-gold { background: linear-gradient(135deg, #d29922, #f0b429); }
+        .icon-crypto { background: linear-gradient(135deg, #f7931a, #ffb84d); }
+        .icon-binary { background: linear-gradient(135deg, #8957e5, #a371f7); }
+        .icon-indices { background: linear-gradient(135deg, #238636, #3fb950); }
+
+        .system-card-body {
+            padding: 1.25rem;
+        }
+
+        .system-stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .stat-value {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-top: 0.25rem;
+        }
+
+        .system-card-footer {
+            padding: 0.75rem 1.25rem;
+            background: var(--bg-tertiary);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .accuracy-bar {
+            flex: 1;
+            height: 6px;
+            background: var(--bg-primary);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-right: 1rem;
+        }
+
+        .accuracy-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.3s ease;
+        }
+
+        .accuracy-high { background: var(--accent-green-light); }
+        .accuracy-medium { background: var(--accent-yellow); }
+        .accuracy-low { background: var(--accent-red-light); }
+
+        /* Risk Manager Section */
+        .section-title {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .risk-panel {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 0.5rem;
+            padding: 1.25rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .risk-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 1rem;
+        }
+
+        .risk-item {
+            background: var(--bg-tertiary);
+            padding: 1rem;
+            border-radius: 0.375rem;
+            text-align: center;
+        }
+
+        .risk-meter {
+            width: 60px;
+            height: 60px;
+            margin: 0 auto 0.5rem;
+            position: relative;
+        }
+
+        .risk-meter svg {
+            transform: rotate(-90deg);
+        }
+
+        .risk-meter-bg {
+            fill: none;
+            stroke: var(--bg-primary);
+            stroke-width: 6;
+        }
+
+        .risk-meter-fill {
+            fill: none;
+            stroke-width: 6;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 0.5s ease;
+        }
+
+        .risk-low { stroke: var(--accent-green-light); }
+        .risk-medium { stroke: var(--accent-yellow); }
+        .risk-high { stroke: var(--accent-red-light); }
+
+        /* Actions Panel */
+        .actions-panel {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 0.5rem;
+            padding: 1.25rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .btn-action {
+            padding: 0.5rem 1rem;
+            border-radius: 0.375rem;
+            border: 1px solid var(--border-color);
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            font-size: 0.875rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn-action:hover {
+            background: var(--bg-primary);
+            border-color: var(--accent-blue);
+        }
+
+        .btn-action-danger {
+            border-color: var(--accent-red);
+        }
+
+        .btn-action-danger:hover {
+            background: rgba(218, 54, 51, 0.2);
+        }
+
+        .btn-action-success {
+            border-color: var(--accent-green);
+        }
+
+        .btn-action-success:hover {
+            background: rgba(35, 134, 54, 0.2);
+        }
+
+        /* Activity Log */
+        .activity-panel {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 0.5rem;
+            overflow: hidden;
+        }
+
+        .activity-header {
+            padding: 1rem 1.25rem;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .activity-list {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .activity-item {
+            padding: 0.75rem 1.25rem;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: flex-start;
+            gap: 0.75rem;
+            font-size: 0.875rem;
+        }
+
+        .activity-item:last-child {
+            border-bottom: none;
+        }
+
+        .activity-icon {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            flex-shrink: 0;
+        }
+
+        .activity-trade { background: rgba(31, 111, 235, 0.2); color: var(--accent-blue-light); }
+        .activity-profit { background: rgba(35, 134, 54, 0.2); color: var(--accent-green-light); }
+        .activity-loss { background: rgba(218, 54, 51, 0.2); color: var(--accent-red-light); }
+        .activity-info { background: rgba(139, 148, 158, 0.2); color: var(--text-secondary); }
+
+        .activity-content {
+            flex: 1;
+        }
+
+        .activity-time {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+        }
+
+        /* Charts Section */
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .chart-panel {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 0.5rem;
+            padding: 1.25rem;
+        }
+
+        .chart-title {
+            font-size: 0.875rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header {
+                padding: 1rem;
+            }
+
+            .main-container {
+                padding: 1rem;
+            }
+
+            .systems-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-primary);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-secondary);
+        }
+
+        /* Pulse animation for live indicator */
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .live-indicator {
+            width: 8px;
+            height: 8px;
+            background: var(--accent-green-light);
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        .nav-link-custom {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-weight: 500;
+            font-size: 0.9rem;
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.5rem;
+            transition: all 0.2s;
+        }
+
+        .nav-link-custom:hover {
+            color: var(--accent-blue-light);
+            background: rgba(88, 166, 255, 0.1);
+        }
+
+        .nav-link-custom.active {
+            color: var(--accent-blue-light);
+            background: rgba(88, 166, 255, 0.15);
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="d-flex justify-content-between align-items-center">
+            <div class="header-title">
+                <i class="fas fa-satellite-dish"></i>
+                Trading Command Center
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <!-- Navigation -->
+                <a href="/unified" class="nav-link-custom active">
+                    <i class="fas fa-satellite-dish me-1"></i> Command
+                </a>
+                <a href="/" class="nav-link-custom">
+                    <i class="fas fa-chart-line me-1"></i> Forex
+                </a>
+                <a href="/gold" class="nav-link-custom">
+                    <i class="fas fa-coins me-1"></i> Gold
+                </a>
+                <a href="/crypto" class="nav-link-custom">
+                    <i class="fab fa-bitcoin me-1"></i> Crypto
+                </a>
+                <a href="/binary" class="nav-link-custom">
+                    <i class="fas fa-exchange-alt me-1"></i> Binary
+                </a>
+                <a href="/indices" class="nav-link-custom">
+                    <i class="fas fa-chart-bar me-1"></i> Indices
+                </a>
+                <span class="status-badge status-online" id="connectionStatus">
+                    <span class="live-indicator"></span>
+                    En ligne
+                </span>
+                <span class="text-secondary" id="currentTime"></span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="main-container">
+        <!-- Global Summary -->
+        <div class="summary-grid">
+            <div class="summary-card">
+                <div class="summary-card-title">Capital Total</div>
+                <div class="summary-card-value" id="totalCapital">$0.00</div>
+                <div class="summary-card-change text-profit" id="totalChange">+$0.00 (0.00%)</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-card-title">P&L Aujourd'hui</div>
+                <div class="summary-card-value text-profit" id="dailyPnL">$0.00</div>
+                <div class="summary-card-change" id="dailyTrades">0 trades</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-card-title">Win Rate Global</div>
+                <div class="summary-card-value" id="globalWinRate">0%</div>
+                <div class="summary-card-change" id="winLossRatio">0W / 0L</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-card-title">Systemes Actifs</div>
+                <div class="summary-card-value" id="activeSystems">0/5</div>
+                <div class="summary-card-change" id="systemsStatus">Tous arretés</div>
+            </div>
+            <div class="summary-card">
+                <div class="summary-card-title">Risque Global</div>
+                <div class="summary-card-value" id="globalRisk">Faible</div>
+                <div class="summary-card-change" id="exposurePercent">0% exposition</div>
+            </div>
+        </div>
+
+        <!-- Systems Grid -->
+        <h3 class="section-title"><i class="fas fa-cube"></i> Systemes de Trading</h3>
+        <div class="systems-grid">
+            <!-- Forex System -->
+            <div class="system-card" data-system="forex">
+                <div class="system-card-header">
+                    <div class="system-name">
+                        <div class="system-icon icon-forex"><i class="fas fa-chart-line"></i></div>
+                        Forex
+                    </div>
+                    <span class="status-badge status-offline" id="forex-status">Arrete</span>
+                </div>
+                <div class="system-card-body">
+                    <div class="system-stats">
+                        <div class="stat-item">
+                            <div class="stat-label">Balance</div>
+                            <div class="stat-value" id="forex-balance">$0.00</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">P&L Jour</div>
+                            <div class="stat-value text-profit" id="forex-pnl">$0.00</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Trades</div>
+                            <div class="stat-value" id="forex-trades">0</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Win Rate</div>
+                            <div class="stat-value" id="forex-winrate">0%</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="system-card-footer">
+                    <div class="accuracy-bar">
+                        <div class="accuracy-fill accuracy-medium" style="width: 52.85%"></div>
+                    </div>
+                    <span class="text-secondary">52.85%</span>
+                </div>
+            </div>
+
+            <!-- Gold System -->
+            <div class="system-card" data-system="gold">
+                <div class="system-card-header">
+                    <div class="system-name">
+                        <div class="system-icon icon-gold"><i class="fas fa-coins"></i></div>
+                        Gold
+                    </div>
+                    <span class="status-badge status-offline" id="gold-status">Arrete</span>
+                </div>
+                <div class="system-card-body">
+                    <div class="system-stats">
+                        <div class="stat-item">
+                            <div class="stat-label">Balance</div>
+                            <div class="stat-value" id="gold-balance">$0.00</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">P&L Jour</div>
+                            <div class="stat-value text-profit" id="gold-pnl">$0.00</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Trades</div>
+                            <div class="stat-value" id="gold-trades">0</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Win Rate</div>
+                            <div class="stat-value" id="gold-winrate">0%</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="system-card-footer">
+                    <div class="accuracy-bar">
+                        <div class="accuracy-fill accuracy-medium" style="width: 58.37%"></div>
+                    </div>
+                    <span class="text-secondary">58.37%</span>
+                </div>
+            </div>
+
+            <!-- Crypto System -->
+            <div class="system-card" data-system="crypto">
+                <div class="system-card-header">
+                    <div class="system-name">
+                        <div class="system-icon icon-crypto"><i class="fab fa-bitcoin"></i></div>
+                        Crypto
+                    </div>
+                    <span class="status-badge status-offline" id="crypto-status">Arrete</span>
+                </div>
+                <div class="system-card-body">
+                    <div class="system-stats">
+                        <div class="stat-item">
+                            <div class="stat-label">Balance</div>
+                            <div class="stat-value" id="crypto-balance">$0.00</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">P&L Jour</div>
+                            <div class="stat-value text-profit" id="crypto-pnl">$0.00</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Trades</div>
+                            <div class="stat-value" id="crypto-trades">0</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Win Rate</div>
+                            <div class="stat-value" id="crypto-winrate">0%</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="system-card-footer">
+                    <div class="accuracy-bar">
+                        <div class="accuracy-fill accuracy-high" style="width: 72.18%"></div>
+                    </div>
+                    <span class="text-secondary">72.18%</span>
+                </div>
+            </div>
+
+            <!-- Binary System -->
+            <div class="system-card" data-system="binary">
+                <div class="system-card-header">
+                    <div class="system-name">
+                        <div class="system-icon icon-binary"><i class="fas fa-exchange-alt"></i></div>
+                        Binary Options
+                    </div>
+                    <span class="status-badge status-offline" id="binary-status">Arrete</span>
+                </div>
+                <div class="system-card-body">
+                    <div class="system-stats">
+                        <div class="stat-item">
+                            <div class="stat-label">Balance</div>
+                            <div class="stat-value" id="binary-balance">$0.00</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">P&L Jour</div>
+                            <div class="stat-value text-profit" id="binary-pnl">$0.00</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Trades</div>
+                            <div class="stat-value" id="binary-trades">0</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Win Rate</div>
+                            <div class="stat-value" id="binary-winrate">0%</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="system-card-footer">
+                    <div class="accuracy-bar">
+                        <div class="accuracy-fill accuracy-medium" style="width: 53.35%"></div>
+                    </div>
+                    <span class="text-secondary">53.35%</span>
+                </div>
+            </div>
+
+            <!-- Indices System -->
+            <div class="system-card" data-system="indices">
+                <div class="system-card-header">
+                    <div class="system-name">
+                        <div class="system-icon icon-indices"><i class="fas fa-chart-bar"></i></div>
+                        Indices
+                    </div>
+                    <span class="status-badge status-offline" id="indices-status">Arrete</span>
+                </div>
+                <div class="system-card-body">
+                    <div class="system-stats">
+                        <div class="stat-item">
+                            <div class="stat-label">Balance</div>
+                            <div class="stat-value" id="indices-balance">$0.00</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">P&L Jour</div>
+                            <div class="stat-value text-profit" id="indices-pnl">$0.00</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Trades</div>
+                            <div class="stat-value" id="indices-trades">0</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-label">Win Rate</div>
+                            <div class="stat-value" id="indices-winrate">0%</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="system-card-footer">
+                    <div class="accuracy-bar">
+                        <div class="accuracy-fill accuracy-high" style="width: 81.46%"></div>
+                    </div>
+                    <span class="text-secondary">81.46%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Risk Manager -->
+        <h3 class="section-title"><i class="fas fa-shield-alt"></i> Risk Manager Global</h3>
+        <div class="risk-panel">
+            <div class="risk-grid">
+                <div class="risk-item">
+                    <div class="risk-meter">
+                        <svg width="60" height="60" viewBox="0 0 60 60">
+                            <circle class="risk-meter-bg" cx="30" cy="30" r="24"></circle>
+                            <circle class="risk-meter-fill risk-low" cx="30" cy="30" r="24"
+                                stroke-dasharray="150.8" stroke-dashoffset="120" id="exposureMeter"></circle>
+                        </svg>
+                    </div>
+                    <div class="stat-label">Exposition</div>
+                    <div class="stat-value" id="riskExposure">20%</div>
+                </div>
+                <div class="risk-item">
+                    <div class="risk-meter">
+                        <svg width="60" height="60" viewBox="0 0 60 60">
+                            <circle class="risk-meter-bg" cx="30" cy="30" r="24"></circle>
+                            <circle class="risk-meter-fill risk-low" cx="30" cy="30" r="24"
+                                stroke-dasharray="150.8" stroke-dashoffset="135" id="drawdownMeter"></circle>
+                        </svg>
+                    </div>
+                    <div class="stat-label">Drawdown</div>
+                    <div class="stat-value" id="riskDrawdown">10%</div>
+                </div>
+                <div class="risk-item">
+                    <div class="risk-meter">
+                        <svg width="60" height="60" viewBox="0 0 60 60">
+                            <circle class="risk-meter-bg" cx="30" cy="30" r="24"></circle>
+                            <circle class="risk-meter-fill risk-low" cx="30" cy="30" r="24"
+                                stroke-dasharray="150.8" stroke-dashoffset="140" id="correlationMeter"></circle>
+                        </svg>
+                    </div>
+                    <div class="stat-label">Correlation</div>
+                    <div class="stat-value" id="riskCorrelation">7%</div>
+                </div>
+                <div class="risk-item">
+                    <div class="risk-meter">
+                        <svg width="60" height="60" viewBox="0 0 60 60">
+                            <circle class="risk-meter-bg" cx="30" cy="30" r="24"></circle>
+                            <circle class="risk-meter-fill risk-medium" cx="30" cy="30" r="24"
+                                stroke-dasharray="150.8" stroke-dashoffset="75" id="volatilityMeter"></circle>
+                        </svg>
+                    </div>
+                    <div class="stat-label">Volatilite</div>
+                    <div class="stat-value" id="riskVolatility">50%</div>
+                </div>
+                <div class="risk-item">
+                    <div class="stat-value" style="font-size: 2rem; margin-bottom: 0.5rem;" id="riskScore">A</div>
+                    <div class="stat-label">Score de Risque</div>
+                    <div class="text-secondary" style="font-size: 0.75rem;">Excellent</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Actions Panel -->
+        <h3 class="section-title"><i class="fas fa-terminal"></i> Centre de Commande</h3>
+        <div class="actions-panel">
+            <div class="d-flex flex-wrap gap-2">
+                <button class="btn-action btn-action-success" onclick="startAllSystems()">
+                    <i class="fas fa-play"></i> Demarrer Tout
+                </button>
+                <button class="btn-action btn-action-danger" onclick="stopAllSystems()">
+                    <i class="fas fa-stop"></i> Arreter Tout
+                </button>
+                <button class="btn-action btn-action-danger" onclick="emergencyStop()" id="emergencyStopBtn" style="background: linear-gradient(135deg, #dc2626, #b91c1c);">
+                    <i class="fas fa-exclamation-triangle"></i> ARRET D'URGENCE
+                </button>
+                <button class="btn-action" onclick="pauseTrading()" style="background: linear-gradient(135deg, #d97706, #b45309);">
+                    <i class="fas fa-pause"></i> Pause 30min
+                </button>
+                <button class="btn-action btn-action-success" onclick="resumeTrading()" id="resumeBtn" style="display: none;">
+                    <i class="fas fa-play-circle"></i> Reprendre Trading
+                </button>
+                <button class="btn-action" onclick="retrainModels()">
+                    <i class="fas fa-brain"></i> Reentrainer Modeles
+                </button>
+                <button class="btn-action" onclick="syncBalances()">
+                    <i class="fas fa-sync"></i> Synchroniser Balances
+                </button>
+                <button class="btn-action" onclick="exportReport()">
+                    <i class="fas fa-file-export"></i> Exporter Rapport
+                </button>
+                <button class="btn-action" onclick="openSettings()">
+                    <i class="fas fa-cog"></i> Parametres
+                </button>
+            </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="charts-grid">
+            <div class="chart-panel">
+                <div class="chart-title">Performance par Systeme (7 jours)</div>
+                <canvas id="performanceChart" height="200"></canvas>
+            </div>
+            <div class="chart-panel">
+                <div class="chart-title">Repartition du Capital</div>
+                <canvas id="allocationChart" height="200"></canvas>
+            </div>
+        </div>
+
+        <!-- Activity Log -->
+        <div class="activity-panel">
+            <div class="activity-header">
+                <span class="section-title" style="margin: 0;"><i class="fas fa-history"></i> Activite Recente</span>
+                <button class="btn-action" onclick="clearActivity()">
+                    <i class="fas fa-trash"></i> Effacer
+                </button>
+            </div>
+            <div class="activity-list" id="activityList">
+                <div class="activity-item">
+                    <div class="activity-icon activity-info"><i class="fas fa-info"></i></div>
+                    <div class="activity-content">
+                        <div>Systeme initialise. En attente de connexion...</div>
+                        <div class="activity-time">A l'instant</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Socket.io connection
+        const socket = io();
+
+        // Update time
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('currentTime').textContent = now.toLocaleTimeString('fr-FR');
+        }
+        setInterval(updateTime, 1000);
+        updateTime();
+
+        // Charts
+        let performanceChart, allocationChart;
+
+        function initCharts() {
+            // Performance Chart
+            const perfCtx = document.getElementById('performanceChart').getContext('2d');
+            performanceChart = new Chart(perfCtx, {
+                type: 'line',
+                data: {
+                    labels: ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'],
+                    datasets: [
+                        { label: 'Forex', data: [0, 50, 80, 120, 100, 150, 180], borderColor: '#58a6ff', tension: 0.4, fill: false },
+                        { label: 'Gold', data: [0, 30, 60, 90, 85, 110, 140], borderColor: '#f0b429', tension: 0.4, fill: false },
+                        { label: 'Crypto', data: [0, 100, 150, 200, 180, 250, 300], borderColor: '#f7931a', tension: 0.4, fill: false },
+                        { label: 'Binary', data: [0, 20, 40, 35, 50, 70, 90], borderColor: '#a371f7', tension: 0.4, fill: false },
+                        { label: 'Indices', data: [0, 80, 160, 240, 220, 300, 380], borderColor: '#3fb950', tension: 0.4, fill: false }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: '#8b949e' } } },
+                    scales: {
+                        x: { grid: { color: '#30363d' }, ticks: { color: '#8b949e' } },
+                        y: { grid: { color: '#30363d' }, ticks: { color: '#8b949e' } }
+                    }
+                }
+            });
+
+            // Allocation Chart
+            const allocCtx = document.getElementById('allocationChart').getContext('2d');
+            allocationChart = new Chart(allocCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Forex', 'Gold', 'Crypto', 'Binary', 'Indices'],
+                    datasets: [{
+                        data: [20, 15, 25, 10, 30],
+                        backgroundColor: ['#58a6ff', '#f0b429', '#f7931a', '#a371f7', '#3fb950'],
+                        borderColor: '#0d1117',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'right', labels: { color: '#8b949e' } } }
+                }
+            });
+        }
+        initCharts();
+
+        // Socket events
+        socket.on('connect', () => {
+            document.getElementById('connectionStatus').className = 'status-badge status-online';
+            document.getElementById('connectionStatus').innerHTML = '<span class="live-indicator"></span> En ligne';
+            addActivity('Connecte au serveur', 'info');
+        });
+
+        socket.on('disconnect', () => {
+            document.getElementById('connectionStatus').className = 'status-badge status-offline';
+            document.getElementById('connectionStatus').innerHTML = '<i class="fas fa-times-circle"></i> Deconnecte';
+        });
+
+        socket.on('unified_state', (data) => {
+            updateDashboard(data);
+        });
+
+        // Update dashboard with state
+        function updateDashboard(state) {
+            // Update system cards
+            if (state.forex) updateSystem('forex', state.forex);
+            if (state.gold) updateSystem('gold', state.gold);
+            if (state.crypto) updateSystem('crypto', state.crypto);
+            if (state.binary) updateSystem('binary', state.binary);
+            if (state.indices) updateSystem('indices', state.indices);
+
+            // Update summary
+            if (state.summary) {
+                document.getElementById('totalCapital').textContent = '$' + state.summary.total_capital.toLocaleString();
+                document.getElementById('dailyPnL').textContent = '$' + state.summary.daily_pnl.toLocaleString();
+                document.getElementById('globalWinRate').textContent = state.summary.win_rate.toFixed(1) + '%';
+                document.getElementById('activeSystems').textContent = state.summary.active_systems + '/5';
+            }
+
+            // Update risk
+            if (state.risk) {
+                updateRisk(state.risk);
+            }
+        }
+
+        function updateSystem(system, data) {
+            document.getElementById(system + '-balance').textContent = '$' + (data.balance || 0).toLocaleString();
+            document.getElementById(system + '-pnl').textContent = '$' + (data.daily_pnl || 0).toLocaleString();
+            document.getElementById(system + '-trades').textContent = data.trades_today || 0;
+            document.getElementById(system + '-winrate').textContent = (data.win_rate || 0).toFixed(1) + '%';
+
+            const statusEl = document.getElementById(system + '-status');
+            if (data.active) {
+                statusEl.className = 'status-badge status-online';
+                statusEl.textContent = 'Actif';
+            } else {
+                statusEl.className = 'status-badge status-offline';
+                statusEl.textContent = 'Arrete';
+            }
+        }
+
+        function updateRisk(risk) {
+            document.getElementById('riskExposure').textContent = risk.exposure + '%';
+            document.getElementById('riskDrawdown').textContent = risk.drawdown + '%';
+            document.getElementById('riskCorrelation').textContent = risk.correlation + '%';
+            document.getElementById('riskVolatility').textContent = risk.volatility + '%';
+            document.getElementById('riskScore').textContent = risk.score;
+        }
+
+        // Actions
+        function startAllSystems() {
+            socket.emit('command', { action: 'start_all' });
+            addActivity('Demarrage de tous les systemes...', 'info');
+        }
+
+        function stopAllSystems() {
+            socket.emit('command', { action: 'stop_all' });
+            addActivity('Arret de tous les systemes...', 'info');
+        }
+
+        function retrainModels() {
+            socket.emit('command', { action: 'retrain' });
+            addActivity('Reentrainement des modeles lance...', 'info');
+        }
+
+        function syncBalances() {
+            socket.emit('command', { action: 'sync_balances' });
+            addActivity('Synchronisation des balances...', 'info');
+        }
+
+        function exportReport() {
+            window.open('/api/report/export', '_blank');
+            addActivity('Export du rapport...', 'info');
+        }
+
+        function openSettings() {
+            // TODO: Open settings modal
+            addActivity('Ouverture des parametres...', 'info');
+        }
+
+        function clearActivity() {
+            document.getElementById('activityList').innerHTML = '';
+        }
+
+        function addActivity(message, type) {
+            const list = document.getElementById('activityList');
+            const iconClass = {
+                'trade': 'activity-trade',
+                'profit': 'activity-profit',
+                'loss': 'activity-loss',
+                'info': 'activity-info'
+            }[type] || 'activity-info';
+
+            const iconName = {
+                'trade': 'fa-exchange-alt',
+                'profit': 'fa-arrow-up',
+                'loss': 'fa-arrow-down',
+                'info': 'fa-info'
+            }[type] || 'fa-info';
+
+            const html = `
+                <div class="activity-item">
+                    <div class="activity-icon ${iconClass}"><i class="fas ${iconName}"></i></div>
+                    <div class="activity-content">
+                        <div>${message}</div>
+                        <div class="activity-time">A l'instant</div>
+                    </div>
+                </div>
+            `;
+
+            list.insertAdjacentHTML('afterbegin', html);
+
+            // Keep only last 50 items
+            while (list.children.length > 50) {
+                list.removeChild(list.lastChild);
+            }
+        }
+
+        // ============================================================
+        // RISK MANAGER FUNCTIONS
+        // ============================================================
+        async function emergencyStop() {
+            if (!confirm('ATTENTION: Cela arretera immediatement TOUS les systemes de trading. Continuer?')) {
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/risk/emergency_stop', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'}
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    addActivity('ARRET D\'URGENCE ACTIVE - Tous les systemes sont arretes', 'loss');
+                    document.getElementById('emergencyStopBtn').style.display = 'none';
+                    document.getElementById('resumeBtn').style.display = 'inline-flex';
+                } else {
+                    addActivity('Erreur: ' + (data.error || 'Echec de l\'arret d\'urgence'), 'loss');
+                }
+            } catch (error) {
+                addActivity('Erreur reseau: ' + error.message, 'loss');
+            }
+        }
+
+        async function resumeTrading() {
+            try {
+                const response = await fetch('/api/risk/resume', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'}
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    addActivity('Trading repris - Les systemes peuvent redemarrer', 'profit');
+                    document.getElementById('emergencyStopBtn').style.display = 'inline-flex';
+                    document.getElementById('resumeBtn').style.display = 'none';
+                } else {
+                    addActivity('Erreur: ' + (data.error || 'Echec de la reprise'), 'loss');
+                }
+            } catch (error) {
+                addActivity('Erreur reseau: ' + error.message, 'loss');
+            }
+        }
+
+        async function pauseTrading() {
+            try {
+                const response = await fetch('/api/risk/pause', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({minutes: 30})
+                });
+                const data = await response.json();
+
+                if (data.success) {
+                    addActivity('Trading en pause pour 30 minutes', 'info');
+                } else {
+                    addActivity('Erreur: ' + (data.error || 'Echec de la pause'), 'loss');
+                }
+            } catch (error) {
+                addActivity('Erreur reseau: ' + error.message, 'loss');
+            }
+        }
+
+        // Handle risk updates from socket
+        socket.on('risk_update', function(data) {
+            updateRiskDisplay(data);
+        });
+
+        socket.on('risk_event', function(event) {
+            const messages = {
+                'emergency_stop': 'ARRET D\'URGENCE ACTIVE',
+                'trading_resumed': 'Trading repris',
+                'trading_paused': `Trading en pause pour ${event.minutes || 30} minutes`,
+                'system_status_changed': `Systeme ${event.system}: ${event.active ? 'active' : 'desactive'}`
+            };
+
+            const type = event.type === 'emergency_stop' ? 'loss' :
+                        event.type === 'trading_resumed' ? 'profit' : 'info';
+
+            addActivity(messages[event.type] || event.type, type);
+        });
+
+        function updateRiskDisplay(data) {
+            if (!data) return;
+
+            // Update risk score
+            const scoreEl = document.getElementById('riskScore');
+            if (scoreEl && data.risk_score) {
+                scoreEl.textContent = data.risk_score;
+                const scoreLabels = {A: 'Excellent', B: 'Bon', C: 'Modere', D: 'Eleve', F: 'Critique'};
+                scoreEl.nextElementSibling?.nextElementSibling?.textContent = scoreLabels[data.risk_score] || '';
+            }
+
+            // Update exposure
+            if (data.total_exposure_pct !== undefined) {
+                const expEl = document.getElementById('riskExposure');
+                if (expEl) expEl.textContent = data.total_exposure_pct.toFixed(1) + '%';
+
+                const expMeter = document.getElementById('exposureMeter');
+                if (expMeter) {
+                    const offset = 150.8 - (data.total_exposure_pct / 100 * 150.8);
+                    expMeter.setAttribute('stroke-dashoffset', offset);
+                    expMeter.classList.remove('risk-low', 'risk-medium', 'risk-high');
+                    expMeter.classList.add(data.total_exposure_pct > 15 ? 'risk-high' :
+                                          data.total_exposure_pct > 10 ? 'risk-medium' : 'risk-low');
+                }
+            }
+
+            // Update global risk card
+            const globalRisk = document.getElementById('globalRisk');
+            const exposurePercent = document.getElementById('exposurePercent');
+            if (globalRisk && data.risk_score) {
+                const riskLabels = {A: 'Faible', B: 'Faible', C: 'Modere', D: 'Eleve', F: 'Critique'};
+                globalRisk.textContent = riskLabels[data.risk_score] || 'Inconnu';
+            }
+            if (exposurePercent && data.total_exposure_pct !== undefined) {
+                exposurePercent.textContent = data.total_exposure_pct.toFixed(1) + '% exposition';
+            }
+
+            // Update emergency/resume buttons
+            if (data.emergency_stop) {
+                document.getElementById('emergencyStopBtn').style.display = 'none';
+                document.getElementById('resumeBtn').style.display = 'inline-flex';
+            } else {
+                document.getElementById('emergencyStopBtn').style.display = 'inline-flex';
+                document.getElementById('resumeBtn').style.display = 'none';
+            }
+        }
+
+        // Fetch initial risk state
+        async function fetchRiskState() {
+            try {
+                const response = await fetch('/api/risk/summary');
+                if (response.ok) {
+                    const data = await response.json();
+                    updateRiskDisplay(data);
+                }
+            } catch (error) {
+                console.log('Risk Manager not available');
+            }
+        }
+
+        // Request initial state
+        socket.emit('get_unified_state');
+        fetchRiskState();
+    </script>
+</body>
+</html>

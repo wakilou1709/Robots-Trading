@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gold Trading Dashboard - XAUUSD</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #1a1a1a;
+            --bg-secondary: #252525;
+            --bg-tertiary: #2d2d2d;
+            --gold-primary: #ffd700;
+            --gold-secondary: #daa520;
+            --gold-dark: #b8860b;
+            --text-primary: #f5f5f5;
+            --text-secondary: #a0a0a0;
+            --accent-green: #22c55e;
+            --accent-red: #ef4444;
+            --border-color: #3d3d3d;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+
+        .header {
+            background: linear-gradient(135deg, var(--bg-secondary), var(--bg-tertiary));
+            border-bottom: 2px solid var(--gold-primary);
+            padding: 1rem 2rem;
+        }
+
+        .header-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--gold-primary);
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .gold-icon {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, var(--gold-primary), var(--gold-dark));
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            color: var(--bg-primary);
+        }
+
+        .main-container {
+            padding: 1.5rem;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        .card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 0.75rem;
+            margin-bottom: 1rem;
+        }
+
+        .card-header {
+            background: var(--bg-tertiary);
+            border-bottom: 1px solid var(--border-color);
+            padding: 1rem 1.25rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .card-header i {
+            color: var(--gold-primary);
+        }
+
+        .card-body {
+            padding: 1.25rem;
+        }
+
+        .price-display {
+            text-align: center;
+            padding: 2rem;
+            background: linear-gradient(135deg, rgba(255, 215, 0, 0.1), transparent);
+            border-radius: 0.75rem;
+            margin-bottom: 1rem;
+        }
+
+        .price-label {
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+
+        .price-value {
+            font-size: 3rem;
+            font-weight: 700;
+            color: var(--gold-primary);
+            font-family: 'Courier New', monospace;
+        }
+
+        .price-change {
+            font-size: 1.25rem;
+            margin-top: 0.5rem;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 1rem;
+        }
+
+        .stat-card {
+            background: var(--bg-tertiary);
+            padding: 1rem;
+            border-radius: 0.5rem;
+            text-align: center;
+            border-left: 3px solid var(--gold-primary);
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+        }
+
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-top: 0.25rem;
+        }
+
+        .symbol-tabs {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .symbol-tab {
+            padding: 0.5rem 1rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 0.375rem;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .symbol-tab:hover {
+            border-color: var(--gold-secondary);
+        }
+
+        .symbol-tab.active {
+            background: var(--gold-primary);
+            color: var(--bg-primary);
+            border-color: var(--gold-primary);
+        }
+
+        .session-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            border-radius: 2rem;
+            font-size: 0.875rem;
+        }
+
+        .session-active {
+            background: rgba(34, 197, 94, 0.2);
+            color: var(--accent-green);
+        }
+
+        .session-inactive {
+            background: rgba(160, 160, 160, 0.2);
+            color: var(--text-secondary);
+        }
+
+        .prediction-box {
+            padding: 1.5rem;
+            border-radius: 0.5rem;
+            text-align: center;
+        }
+
+        .prediction-bullish {
+            background: linear-gradient(135deg, rgba(34, 197, 94, 0.2), rgba(34, 197, 94, 0.05));
+            border: 1px solid var(--accent-green);
+        }
+
+        .prediction-bearish {
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(239, 68, 68, 0.05));
+            border: 1px solid var(--accent-red);
+        }
+
+        .prediction-neutral {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+        }
+
+        .trade-list {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .trade-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .trade-item:last-child {
+            border-bottom: none;
+        }
+
+        .btn-gold {
+            background: linear-gradient(135deg, var(--gold-primary), var(--gold-dark));
+            color: var(--bg-primary);
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 0.375rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-gold:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(255, 215, 0, 0.3);
+        }
+
+        .text-profit { color: var(--accent-green); }
+        .text-loss { color: var(--accent-red); }
+
+        .sessions-panel {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 0.75rem;
+        }
+
+        .session-card {
+            background: var(--bg-tertiary);
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            text-align: center;
+        }
+
+        .session-name {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+        }
+
+        .session-time {
+            font-size: 0.875rem;
+            font-weight: 600;
+            margin-top: 0.25rem;
+        }
+
+        .nav-link-custom {
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-weight: 500;
+            font-size: 0.9rem;
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.5rem;
+            transition: all 0.2s;
+        }
+
+        .nav-link-custom:hover {
+            color: var(--gold-primary);
+            background: rgba(255, 215, 0, 0.1);
+        }
+
+        .nav-link-custom.active {
+            color: var(--gold-primary);
+            background: rgba(255, 215, 0, 0.15);
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="d-flex justify-content-between align-items-center">
+            <div class="header-title">
+                <div class="gold-icon"><i class="fas fa-coins"></i></div>
+                Gold Trading System
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <!-- Navigation -->
+                <a href="/unified" class="nav-link-custom">
+                    <i class="fas fa-satellite-dish me-1"></i> Command
+                </a>
+                <a href="/" class="nav-link-custom">
+                    <i class="fas fa-chart-line me-1"></i> Forex
+                </a>
+                <a href="/gold" class="nav-link-custom active">
+                    <i class="fas fa-coins me-1"></i> Gold
+                </a>
+                <a href="/crypto" class="nav-link-custom">
+                    <i class="fab fa-bitcoin me-1"></i> Crypto
+                </a>
+                <a href="/binary" class="nav-link-custom">
+                    <i class="fas fa-exchange-alt me-1"></i> Binary
+                </a>
+                <a href="/indices" class="nav-link-custom">
+                    <i class="fas fa-chart-bar me-1"></i> Indices
+                </a>
+                <div class="session-indicator session-active" id="sessionIndicator">
+                    <i class="fas fa-clock"></i>
+                    <span id="sessionName">London Session</span>
+                </div>
+                <span class="text-secondary" id="currentTime"></span>
+            </div>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <!-- Symbol Tabs -->
+        <div class="symbol-tabs">
+            <div class="symbol-tab active" data-symbol="XAUUSD">XAUUSD</div>
+            <div class="symbol-tab" data-symbol="XAUEUR">XAUEUR</div>
+            <div class="symbol-tab" data-symbol="XAUGBP">XAUGBP</div>
+            <div class="symbol-tab" data-symbol="XAUAUD">XAUAUD</div>
+            <div class="symbol-tab" data-symbol="XAUCHF">XAUCHF</div>
+        </div>
+
+        <div class="row">
+            <!-- Price Display -->
+            <div class="col-lg-4">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-chart-line"></i> Prix en Direct
+                    </div>
+                    <div class="card-body">
+                        <div class="price-display">
+                            <div class="price-label">XAUUSD</div>
+                            <div class="price-value" id="currentPrice">2,045.50</div>
+                            <div class="price-change text-profit" id="priceChange">+12.30 (+0.60%)</div>
+                        </div>
+
+                        <div class="stats-grid">
+                            <div class="stat-card">
+                                <div class="stat-label">High</div>
+                                <div class="stat-value text-profit" id="dayHigh">2,052.80</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">Low</div>
+                                <div class="stat-value text-loss" id="dayLow">2,038.40</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">Spread</div>
+                                <div class="stat-value" id="spread">0.30</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">ATR</div>
+                                <div class="stat-value" id="atr">18.5</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sessions -->
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-globe"></i> Sessions de Trading
+                    </div>
+                    <div class="card-body">
+                        <div class="sessions-panel">
+                            <div class="session-card" id="sessionAsia">
+                                <div class="session-name">Asia</div>
+                                <div class="session-time">00:00-09:00</div>
+                            </div>
+                            <div class="session-card" id="sessionLondon">
+                                <div class="session-name">London</div>
+                                <div class="session-time">08:00-17:00</div>
+                            </div>
+                            <div class="session-card" id="sessionNY">
+                                <div class="session-name">New York</div>
+                                <div class="session-time">13:00-22:00</div>
+                            </div>
+                            <div class="session-card" id="sessionLondonFix">
+                                <div class="session-name">London Fix</div>
+                                <div class="session-time">10:30 / 15:00</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Prediction & Stats -->
+            <div class="col-lg-4">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-brain"></i> Prediction IA
+                    </div>
+                    <div class="card-body">
+                        <div class="prediction-box prediction-bullish" id="predictionBox">
+                            <div style="font-size: 3rem; margin-bottom: 0.5rem;">
+                                <i class="fas fa-arrow-up"></i>
+                            </div>
+                            <div style="font-size: 1.5rem; font-weight: 700;" id="predictionDirection">BULLISH</div>
+                            <div style="font-size: 2rem; color: var(--gold-primary);" id="predictionConfidence">72%</div>
+                            <div class="text-secondary">Confiance</div>
+                        </div>
+
+                        <div class="stats-grid mt-3">
+                            <div class="stat-card">
+                                <div class="stat-label">Qualite</div>
+                                <div class="stat-value" id="qualityScore">78</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">Regime</div>
+                                <div class="stat-value" id="marketRegime">TREND</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Trading Stats -->
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-chart-pie"></i> Statistiques du Jour
+                    </div>
+                    <div class="card-body">
+                        <div class="stats-grid">
+                            <div class="stat-card">
+                                <div class="stat-label">Balance</div>
+                                <div class="stat-value" id="balance">$10,000</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">P&L Jour</div>
+                                <div class="stat-value text-profit" id="dailyPnl">+$250</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">Trades</div>
+                                <div class="stat-value" id="tradesCount">5</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-label">Win Rate</div>
+                                <div class="stat-value" id="winRate">80%</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Trades & Controls -->
+            <div class="col-lg-4">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-list"></i> Positions Ouvertes
+                    </div>
+                    <div class="card-body">
+                        <div class="trade-list" id="openPositions">
+                            <div class="text-center text-secondary py-4">
+                                <i class="fas fa-inbox fa-2x mb-2"></i>
+                                <div>Aucune position ouverte</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-history"></i> Historique
+                    </div>
+                    <div class="card-body">
+                        <div class="trade-list" id="tradeHistory">
+                            <div class="trade-item">
+                                <div>
+                                    <span class="text-profit">BUY</span> XAUUSD
+                                    <div class="text-secondary" style="font-size: 0.75rem;">14:32</div>
+                                </div>
+                                <div class="text-profit">+$45.00</div>
+                            </div>
+                            <div class="trade-item">
+                                <div>
+                                    <span class="text-loss">SELL</span> XAUUSD
+                                    <div class="text-secondary" style="font-size: 0.75rem;">11:15</div>
+                                </div>
+                                <div class="text-profit">+$32.50</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-cogs"></i> Controles
+                    </div>
+                    <div class="card-body">
+                        <div class="d-grid gap-2">
+                            <button class="btn-gold" onclick="toggleTrading()">
+                                <i class="fas fa-play"></i> Demarrer Trading
+                            </button>
+                            <button class="btn btn-outline-danger" onclick="closeAllPositions()">
+                                <i class="fas fa-times"></i> Fermer Toutes Positions
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chart -->
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-chart-area"></i> Performance
+            </div>
+            <div class="card-body">
+                <canvas id="performanceChart" height="100"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Time update
+        function updateTime() {
+            document.getElementById('currentTime').textContent = new Date().toLocaleTimeString('fr-FR');
+        }
+        setInterval(updateTime, 1000);
+        updateTime();
+
+        // Symbol tabs
+        document.querySelectorAll('.symbol-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.symbol-tab').forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                // TODO: Load symbol data
+            });
+        });
+
+        // Chart
+        const ctx = document.getElementById('performanceChart').getContext('2d');
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: Array.from({length: 24}, (_, i) => i + ':00'),
+                datasets: [{
+                    label: 'P&L Cumule',
+                    data: [0, 20, 35, 50, 45, 80, 95, 120, 110, 150, 175, 200, 185, 210, 230, 250, 240, 270, 290, 310, 300, 330, 350, 380],
+                    borderColor: '#ffd700',
+                    backgroundColor: 'rgba(255, 215, 0, 0.1)',
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: '#a0a0a0' } } },
+                scales: {
+                    x: { grid: { color: '#3d3d3d' }, ticks: { color: '#a0a0a0' } },
+                    y: { grid: { color: '#3d3d3d' }, ticks: { color: '#a0a0a0' } }
+                }
+            }
+        });
+
+        // Socket connection
+        const socket = io();
+
+        socket.on('gold_state', (data) => {
+            updateGoldDashboard(data);
+        });
+
+        function updateGoldDashboard(data) {
+            if (data.price) {
+                document.getElementById('currentPrice').textContent = data.price.toLocaleString();
+            }
+            if (data.prediction) {
+                const box = document.getElementById('predictionBox');
+                box.className = 'prediction-box prediction-' + data.prediction.direction.toLowerCase();
+                document.getElementById('predictionDirection').textContent = data.prediction.direction;
+                document.getElementById('predictionConfidence').textContent = (data.prediction.confidence * 100).toFixed(0) + '%';
+            }
+        }
+
+        function toggleTrading() {
+            socket.emit('gold_command', { action: 'toggle_trading' });
+        }
+
+        function closeAllPositions() {
+            if (confirm('Fermer toutes les positions?')) {
+                socket.emit('gold_command', { action: 'close_all' });
+            }
+        }
+    </script>
+</body>
+</html>

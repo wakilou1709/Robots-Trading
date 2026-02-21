@@ -17,6 +17,12 @@ try:
 except ImportError:
     HAS_DEPS = False
 
+try:
+    import feedparser
+    HAS_FEEDPARSER = True
+except ImportError:
+    HAS_FEEDPARSER = False
+
 from .base_collector import BaseCollector
 
 logger = logging.getLogger(__name__)
@@ -91,45 +97,74 @@ class CalendarCollector(BaseCollector):
             logger.warning("requests/beautifulsoup4 not installed - calendar disabled")
 
     def _fetch_data(self, **kwargs) -> Dict[str, Any]:
-        """Fetch calendar data from ForexFactory."""
+        """Fetch calendar data from ForexFactory or fallback sources."""
         if not HAS_DEPS:
             return {'error': 'dependencies not installed'}
 
+        events = []
+        source = 'none'
+
+        # Try ForexFactory first
         try:
             events = self._scrape_forexfactory()
-
-            # Store events
-            self._events = events
-            self._organize_by_currency(events)
-
-            return {
-                'total_events': len(events),
-                'high_impact': len([e for e in events if e.impact == EventImpact.HIGH]),
-                'currencies': list(self._events_by_currency.keys()),
-                'timestamp': datetime.now().isoformat()
-            }
-
+            if events:
+                source = 'forexfactory'
         except Exception as e:
-            logger.error(f"Calendar fetch error: {e}")
-            return {'error': str(e)}
+            logger.warning(f"ForexFactory fetch failed: {e}")
+
+        # Fallback to FXStreet RSS if ForexFactory failed
+        if not events and HAS_FEEDPARSER:
+            try:
+                events = self._fetch_fxstreet_calendar()
+                if events:
+                    source = 'fxstreet'
+            except Exception as e:
+                logger.warning(f"FXStreet fetch failed: {e}")
+
+        # Use fallback events if all sources failed
+        if not events:
+            events = self._use_fallback_events()
+            source = 'fallback'
+
+        # Store events
+        self._events = events
+        self._organize_by_currency(events)
+
+        return {
+            'total_events': len(events),
+            'high_impact': len([e for e in events if e.impact == EventImpact.HIGH]),
+            'currencies': list(self._events_by_currency.keys()),
+            'source': source,
+            'timestamp': datetime.now().isoformat()
+        }
 
     def _scrape_forexfactory(self) -> List[EconomicEvent]:
         """Scrape ForexFactory calendar."""
         events = []
 
         try:
-            # Request with browser headers
+            # Full browser headers to avoid 403
             headers = {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-                'Accept': 'text/html,application/xhtml+xml',
-                'Accept-Language': 'en-US,en;q=0.9'
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9',
+                'Accept-Encoding': 'gzip, deflate, br',
+                'DNT': '1',
+                'Connection': 'keep-alive',
+                'Upgrade-Insecure-Requests': '1',
+                'Sec-Fetch-Dest': 'document',
+                'Sec-Fetch-Mode': 'navigate',
+                'Sec-Fetch-Site': 'none',
+                'Sec-Fetch-User': '?1',
+                'Cache-Control': 'max-age=0'
             }
 
             # Get this week's calendar
             response = requests.get(
                 f'{self.ff_url}?week=this',
                 headers=headers,
-                timeout=15
+                timeout=15,
+                allow_redirects=True
             )
 
             if response.status_code != 200:
@@ -286,6 +321,123 @@ class CalendarCollector(BaseCollector):
         if cell:
             value = cell.get_text(strip=True)
             return value if value else None
+        return None
+
+    def _fetch_fxstreet_calendar(self) -> List[EconomicEvent]:
+        """Fetch economic events from FXStreet RSS feed."""
+        events = []
+
+        if not HAS_FEEDPARSER:
+            return events
+
+        # FXStreet economic calendar RSS feeds
+        rss_urls = [
+            'https://www.fxstreet.com/rss/economic-calendar',
+            'https://www.fxstreet.com/rss/central-banks'
+        ]
+
+        for url in rss_urls:
+            try:
+                feed = feedparser.parse(url)
+
+                for entry in feed.entries[:30]:
+                    try:
+                        title = entry.get('title', '')
+                        summary = entry.get('summary', entry.get('description', ''))
+
+                        # Detect currency from title
+                        currency = self._detect_currency_from_text(title + ' ' + summary)
+                        if not currency:
+                            continue
+
+                        # Detect impact from keywords
+                        impact = self._detect_impact_from_text(title + ' ' + summary)
+
+                        # Parse date
+                        published = entry.get('published', '')
+                        event_dt = self._parse_rss_date(published)
+
+                        if event_dt:
+                            events.append(EconomicEvent(
+                                currency=currency,
+                                event_name=title[:100],
+                                datetime=event_dt,
+                                impact=impact
+                            ))
+                    except Exception:
+                        continue
+
+            except Exception as e:
+                logger.warning(f"FXStreet RSS fetch error: {e}")
+                continue
+
+        return events
+
+    def _detect_currency_from_text(self, text: str) -> Optional[str]:
+        """Detect currency mentioned in text."""
+        text_lower = text.lower()
+
+        currency_keywords = {
+            'USD': ['us ', 'usa', 'united states', 'fed ', 'fomc', 'powell', 'dollar', 'american'],
+            'EUR': ['euro', 'ecb', 'eurozone', 'lagarde', 'germany', 'german', 'france', 'french'],
+            'GBP': ['uk ', 'britain', 'british', 'boe', 'england', 'sterling', 'pound'],
+            'JPY': ['japan', 'japanese', 'boj', 'yen'],
+            'AUD': ['australia', 'australian', 'rba', 'aussie'],
+            'CAD': ['canada', 'canadian', 'boc', 'loonie'],
+            'CHF': ['swiss', 'switzerland', 'snb', 'franc'],
+            'NZD': ['new zealand', 'rbnz', 'kiwi']
+        }
+
+        for currency, keywords in currency_keywords.items():
+            for kw in keywords:
+                if kw in text_lower:
+                    return currency
+
+        return None
+
+    def _detect_impact_from_text(self, text: str) -> EventImpact:
+        """Detect event impact level from text."""
+        text_lower = text.lower()
+
+        high_keywords = [
+            'interest rate', 'rate decision', 'nfp', 'non-farm', 'payrolls',
+            'gdp', 'cpi', 'inflation', 'employment change', 'unemployment',
+            'fomc', 'ecb meeting', 'boe meeting', 'monetary policy'
+        ]
+
+        medium_keywords = [
+            'pmi', 'retail sales', 'trade balance', 'manufacturing',
+            'consumer confidence', 'housing', 'industrial production'
+        ]
+
+        for kw in high_keywords:
+            if kw in text_lower:
+                return EventImpact.HIGH
+
+        for kw in medium_keywords:
+            if kw in text_lower:
+                return EventImpact.MEDIUM
+
+        return EventImpact.LOW
+
+    def _parse_rss_date(self, date_str: str) -> Optional[datetime]:
+        """Parse date from RSS feed."""
+        if not date_str:
+            return datetime.now() + timedelta(hours=24)  # Default to tomorrow
+
+        formats = [
+            '%a, %d %b %Y %H:%M:%S %z',
+            '%a, %d %b %Y %H:%M:%S GMT',
+            '%Y-%m-%dT%H:%M:%SZ',
+            '%Y-%m-%dT%H:%M:%S%z'
+        ]
+
+        for fmt in formats:
+            try:
+                return datetime.strptime(date_str.strip(), fmt).replace(tzinfo=None)
+            except ValueError:
+                continue
+
         return None
 
     def _use_fallback_events(self) -> List[EconomicEvent]:

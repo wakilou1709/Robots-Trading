@@ -1,11 +1,20 @@
 """
 Data Collectors for Smart AI Trading System
-Collects news, economic calendar, and fundamental data
 """
 
-from .base_collector import BaseCollector
+from .base_collector import BaseCollector, DataBuffer
 from .news_collector import NewsCollector
 from .calendar_collector import CalendarCollector
 from .fundamental_collector import FundamentalCollector
 
-__all__ = ['BaseCollector', 'NewsCollector', 'CalendarCollector', 'FundamentalCollector']
+# SentimentAnalyzer is built into NewsCollector
+SentimentAnalyzer = NewsCollector  # Alias for backwards compatibility
+
+__all__ = [
+    'BaseCollector',
+    'DataBuffer',
+    'NewsCollector',
+    'CalendarCollector',
+    'FundamentalCollector',
+    'SentimentAnalyzer'
+]

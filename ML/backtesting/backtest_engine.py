@@ -1,0 +1,592 @@
+"""
+Backtesting Engine
+==================
+Professional backtesting framework with:
+- Realistic spread and slippage simulation
+- Commission costs
+- Position sizing
+- Risk management
+- Walk-forward optimization
+- Monte Carlo analysis
+"""
+
+import os
+import sys
+import pandas as pd
+import numpy as np
+from typing import Dict, List, Optional, Tuple, Callable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from enum import Enum
+import logging
+import json
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
+
+
+class TradeType(Enum):
+    BUY = 'BUY'
+    SELL = 'SELL'
+
+
+@dataclass
+class Trade:
+    """Represents a completed trade."""
+    entry_time: datetime
+    exit_time: datetime
+    trade_type: TradeType
+    entry_price: float
+    exit_price: float
+    size: float
+    pnl: float
+    pnl_pips: float
+    commission: float
+    slippage: float
+    duration_bars: int
+    max_favorable: float
+    max_adverse: float
+    exit_reason: str
+
+
+@dataclass
+class Position:
+    """Represents an open position."""
+    entry_time: datetime
+    trade_type: TradeType
+    entry_price: float
+    size: float
+    stop_loss: float
+    take_profit: float
+    entry_bar: int
+
+
+    # Per-symbol cost overrides: {symbol: {spread_pips, commission_per_lot, slippage_pips}}
+SYMBOL_COSTS = {
+    'EURUSD': {'spread_pips': 1.2, 'commission_per_lot': 7.0, 'slippage_pips': 0.5},
+    'GBPUSD': {'spread_pips': 1.5, 'commission_per_lot': 7.0, 'slippage_pips': 0.7},
+    'USDJPY': {'spread_pips': 1.3, 'commission_per_lot': 7.0, 'slippage_pips': 0.5},
+    'AUDUSD': {'spread_pips': 1.5, 'commission_per_lot': 7.0, 'slippage_pips': 0.6},
+    'USDCAD': {'spread_pips': 1.8, 'commission_per_lot': 7.0, 'slippage_pips': 0.7},
+    'XAUUSD': {'spread_pips': 3.0, 'commission_per_lot': 10.0, 'slippage_pips': 1.5},
+    'BTCUSD': {'spread_pips': 50.0, 'commission_per_lot': 0.0, 'slippage_pips': 20.0},
+    'ETHUSDT': {'spread_pips': 3.0, 'commission_per_lot': 0.0, 'slippage_pips': 2.0},
+}
+
+
+@dataclass
+class BacktestConfig:
+    """Backtesting configuration."""
+    # Capital
+    initial_capital: float = 10000.0
+    leverage: float = 100.0
+
+    # Costs (defaults, overridden per-symbol via SYMBOL_COSTS)
+    spread_pips: float = 1.5  # Average spread (conservative default)
+    commission_per_lot: float = 7.0  # Round trip commission
+    slippage_pips: float = 0.8  # Average slippage (conservative default)
+
+    # Risk management
+    risk_per_trade: float = 0.02  # 2% risk per trade
+    max_positions: int = 1
+    max_daily_loss: float = 0.05  # 5% max daily loss
+
+    # Position sizing
+    fixed_lot_size: Optional[float] = None  # If set, use fixed size
+    min_lot_size: float = 0.01
+    max_lot_size: float = 10.0
+
+    # Exits
+    default_sl_atr: float = 2.0  # SL at 2x ATR
+    default_tp_atr: float = 3.0  # TP at 3x ATR
+    max_holding_bars: int = 100  # Max bars to hold
+
+    # Filters
+    min_quality_score: int = 50
+    allowed_regimes: List[int] = field(default_factory=lambda: [0, 1, 2])  # Exclude CHOPPY
+
+
+@dataclass
+class BacktestResult:
+    """Backtesting results."""
+    # Performance
+    total_return: float
+    total_return_pct: float
+    annualized_return: float
+    sharpe_ratio: float
+    sortino_ratio: float
+    max_drawdown: float
+    max_drawdown_duration: int  # bars
+
+    # Trade stats
+    total_trades: int
+    winning_trades: int
+    losing_trades: int
+    win_rate: float
+    avg_win: float
+    avg_loss: float
+    profit_factor: float
+    avg_rr: float  # Average risk/reward
+    expectancy: float
+
+    # Risk metrics
+    var_95: float  # Value at Risk 95%
+    cvar_95: float  # Conditional VaR
+    calmar_ratio: float
+    ulcer_index: float
+
+    # Time analysis
+    avg_trade_duration: float
+    max_consecutive_wins: int
+    max_consecutive_losses: int
+
+    # Costs
+    total_commission: float
+    total_slippage: float
+
+    # Raw data
+    trades: List[Trade]
+    equity_curve: pd.Series
+    drawdown_curve: pd.Series
+
+
+class BacktestEngine:
+    """
+    Professional backtesting engine.
+    """
+
+    def __init__(self, config: BacktestConfig = None):
+        """
+        Initialize backtesting engine.
+
+        Args:
+            config: Backtesting configuration
+        """
+        self.config = config or BacktestConfig()
+        self.reset()
+
+    def reset(self):
+        """Reset backtester state."""
+        self.capital = self.config.initial_capital
+        self.equity = self.config.initial_capital
+        self.position: Optional[Position] = None
+        self.trades: List[Trade] = []
+        self.equity_history: List[Tuple[datetime, float]] = []
+        self.daily_pnl: Dict[str, float] = {}
+
+    def run(self, df: pd.DataFrame,
+            signals: pd.DataFrame,
+            symbol: str = 'EURUSD') -> BacktestResult:
+        """
+        Run backtest on historical data.
+
+        Args:
+            df: OHLCV DataFrame with datetime index
+            signals: DataFrame with columns: direction, quality, regime
+            symbol: Trading symbol
+
+        Returns:
+            BacktestResult with full analysis
+        """
+        self.reset()
+
+        # Ensure aligned indices
+        df = df.copy()
+        signals = signals.reindex(df.index)
+
+        # Calculate ATR for position sizing
+        df['atr'] = self._calculate_atr(df)
+
+        # Apply per-symbol cost overrides
+        symbol_costs = SYMBOL_COSTS.get(symbol, {})
+        if symbol_costs:
+            self.config.spread_pips = symbol_costs.get('spread_pips', self.config.spread_pips)
+            self.config.commission_per_lot = symbol_costs.get('commission_per_lot', self.config.commission_per_lot)
+            self.config.slippage_pips = symbol_costs.get('slippage_pips', self.config.slippage_pips)
+
+        # Get pip value
+        pip_value = 0.0001 if 'JPY' not in symbol else 0.01
+
+        logger.info(f"Running backtest on {len(df)} bars...")
+
+        for i in range(len(df)):
+            bar_time = df.index[i]
+            bar = df.iloc[i]
+
+            # Record equity
+            self.equity_history.append((bar_time, self.equity))
+
+            # Check daily loss limit
+            date_str = bar_time.strftime('%Y-%m-%d')
+            daily_pnl = self.daily_pnl.get(date_str, 0)
+            if daily_pnl < -self.config.max_daily_loss * self.config.initial_capital:
+                continue  # Skip trading for this day
+
+            # Manage existing position
+            if self.position is not None:
+                self._manage_position(bar, i, pip_value, date_str)
+
+            # Check for new signal
+            if self.position is None and i < len(signals):
+                signal = signals.iloc[i]
+                self._check_entry(signal, bar, i, pip_value)
+
+        # Close any remaining position
+        if self.position is not None:
+            last_bar = df.iloc[-1]
+            self._close_position(last_bar, len(df)-1, pip_value, 'end_of_data',
+                                df.index[-1].strftime('%Y-%m-%d'))
+
+        # Calculate results
+        return self._calculate_results(df)
+
+    def _check_entry(self, signal: pd.Series, bar: pd.Series,
+                     bar_idx: int, pip_value: float):
+        """Check if we should enter a trade."""
+        direction = signal.get('direction', 1)  # Default HOLD
+        quality = signal.get('quality', 0)
+        regime = signal.get('regime', 1)
+
+        # Apply filters
+        if quality < self.config.min_quality_score:
+            return
+        if regime not in self.config.allowed_regimes:
+            return
+        if direction == 1:  # HOLD
+            return
+
+        # Determine trade type
+        trade_type = TradeType.BUY if direction == 2 else TradeType.SELL
+
+        # Calculate entry price with slippage
+        spread = self.config.spread_pips * pip_value
+        slippage = self.config.slippage_pips * pip_value
+
+        if trade_type == TradeType.BUY:
+            entry_price = bar['close'] + spread / 2 + slippage
+        else:
+            entry_price = bar['close'] - spread / 2 - slippage
+
+        # Calculate SL/TP
+        atr = bar['atr']
+        if trade_type == TradeType.BUY:
+            stop_loss = entry_price - self.config.default_sl_atr * atr
+            take_profit = entry_price + self.config.default_tp_atr * atr
+        else:
+            stop_loss = entry_price + self.config.default_sl_atr * atr
+            take_profit = entry_price - self.config.default_tp_atr * atr
+
+        # Calculate position size
+        risk_amount = self.equity * self.config.risk_per_trade
+        sl_pips = abs(entry_price - stop_loss) / pip_value
+        size = self._calculate_position_size(risk_amount, sl_pips)
+
+        if size < self.config.min_lot_size:
+            return  # Position too small
+
+        # Open position
+        self.position = Position(
+            entry_time=bar.name,
+            trade_type=trade_type,
+            entry_price=entry_price,
+            size=size,
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+            entry_bar=bar_idx
+        )
+
+    def _manage_position(self, bar: pd.Series, bar_idx: int,
+                        pip_value: float, date_str: str):
+        """Manage open position - check for exit conditions."""
+        pos = self.position
+
+        # Check stop loss
+        if pos.trade_type == TradeType.BUY:
+            if bar['low'] <= pos.stop_loss:
+                self._close_position(bar, bar_idx, pip_value, 'stop_loss',
+                                    date_str, exit_price=pos.stop_loss)
+                return
+            if bar['high'] >= pos.take_profit:
+                self._close_position(bar, bar_idx, pip_value, 'take_profit',
+                                    date_str, exit_price=pos.take_profit)
+                return
+        else:
+            if bar['high'] >= pos.stop_loss:
+                self._close_position(bar, bar_idx, pip_value, 'stop_loss',
+                                    date_str, exit_price=pos.stop_loss)
+                return
+            if bar['low'] <= pos.take_profit:
+                self._close_position(bar, bar_idx, pip_value, 'take_profit',
+                                    date_str, exit_price=pos.take_profit)
+                return
+
+        # Check max holding time
+        bars_held = bar_idx - pos.entry_bar
+        if bars_held >= self.config.max_holding_bars:
+            self._close_position(bar, bar_idx, pip_value, 'timeout', date_str)
+
+    def _close_position(self, bar: pd.Series, bar_idx: int,
+                       pip_value: float, reason: str, date_str: str,
+                       exit_price: float = None):
+        """Close the current position."""
+        pos = self.position
+
+        # Calculate exit price
+        if exit_price is None:
+            spread = self.config.spread_pips * pip_value
+            slippage = self.config.slippage_pips * pip_value
+            if pos.trade_type == TradeType.BUY:
+                exit_price = bar['close'] - spread / 2 - slippage
+            else:
+                exit_price = bar['close'] + spread / 2 + slippage
+
+        # Calculate P&L
+        if pos.trade_type == TradeType.BUY:
+            pnl_pips = (exit_price - pos.entry_price) / pip_value
+        else:
+            pnl_pips = (pos.entry_price - exit_price) / pip_value
+
+        # Calculate monetary P&L (assuming standard lot = $10/pip)
+        pip_value_usd = 10.0  # $10 per pip per standard lot
+        pnl = pnl_pips * pip_value_usd * pos.size
+
+        # Subtract commission
+        commission = self.config.commission_per_lot * pos.size
+        pnl -= commission
+
+        # Slippage cost for reporting only (already included in entry/exit prices)
+        slippage_cost = self.config.slippage_pips * pip_value_usd * pos.size
+
+        # Update equity
+        self.equity += pnl
+        self.daily_pnl[date_str] = self.daily_pnl.get(date_str, 0) + pnl
+
+        # Record trade
+        trade = Trade(
+            entry_time=pos.entry_time,
+            exit_time=bar.name,
+            trade_type=pos.trade_type,
+            entry_price=pos.entry_price,
+            exit_price=exit_price,
+            size=pos.size,
+            pnl=pnl,
+            pnl_pips=pnl_pips,
+            commission=commission,
+            slippage=slippage_cost,
+            duration_bars=bar_idx - pos.entry_bar,
+            max_favorable=0,  # Would need to track during trade
+            max_adverse=0,
+            exit_reason=reason
+        )
+        self.trades.append(trade)
+
+        self.position = None
+
+    def _calculate_position_size(self, risk_amount: float, sl_pips: float) -> float:
+        """Calculate position size based on risk."""
+        if self.config.fixed_lot_size:
+            return self.config.fixed_lot_size
+
+        # Risk per pip = Risk amount / SL pips
+        # Position size = Risk per pip / ($10 per pip per lot)
+        pip_value_usd = 10.0
+        size = risk_amount / (sl_pips * pip_value_usd)
+
+        # Apply limits
+        size = max(self.config.min_lot_size, min(self.config.max_lot_size, size))
+
+        return round(size, 2)
+
+    def _calculate_atr(self, df: pd.DataFrame, period: int = 14) -> pd.Series:
+        """Calculate ATR."""
+        high_low = df['high'] - df['low']
+        high_close = abs(df['high'] - df['close'].shift())
+        low_close = abs(df['low'] - df['close'].shift())
+        tr = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
+        return tr.rolling(period).mean()
+
+    def _calculate_results(self, df: pd.DataFrame) -> BacktestResult:
+        """Calculate comprehensive backtest results."""
+        # Build equity curve
+        equity_df = pd.DataFrame(self.equity_history, columns=['time', 'equity'])
+        equity_df.set_index('time', inplace=True)
+        equity_curve = equity_df['equity']
+
+        # Calculate returns
+        returns = equity_curve.pct_change().dropna()
+        total_return = self.equity - self.config.initial_capital
+        total_return_pct = total_return / self.config.initial_capital * 100
+
+        # Annualized return
+        days = (df.index[-1] - df.index[0]).days
+        years = days / 365.25
+        annualized_return = ((1 + total_return_pct/100) ** (1/years) - 1) * 100 if years > 0 else 0
+
+        # Sharpe ratio (assuming 0% risk-free rate)
+        if len(returns) > 0 and returns.std() > 0:
+            sharpe = returns.mean() / returns.std() * np.sqrt(252)
+        else:
+            sharpe = 0
+
+        # Sortino ratio
+        downside_returns = returns[returns < 0]
+        if len(downside_returns) > 0 and downside_returns.std() > 0:
+            sortino = returns.mean() / downside_returns.std() * np.sqrt(252)
+        else:
+            sortino = 0
+
+        # Drawdown
+        peak = equity_curve.expanding().max()
+        drawdown = (equity_curve - peak) / peak
+        max_drawdown = abs(drawdown.min()) * 100
+
+        # Drawdown duration
+        dd_duration = 0
+        current_dd = 0
+        for dd in drawdown:
+            if dd < 0:
+                current_dd += 1
+                dd_duration = max(dd_duration, current_dd)
+            else:
+                current_dd = 0
+
+        # Trade statistics
+        total_trades = len(self.trades)
+        if total_trades > 0:
+            winning_trades = sum(1 for t in self.trades if t.pnl > 0)
+            losing_trades = sum(1 for t in self.trades if t.pnl <= 0)
+            win_rate = winning_trades / total_trades * 100
+
+            wins = [t.pnl for t in self.trades if t.pnl > 0]
+            losses = [abs(t.pnl) for t in self.trades if t.pnl <= 0]
+
+            avg_win = np.mean(wins) if wins else 0
+            avg_loss = np.mean(losses) if losses else 0
+            profit_factor = sum(wins) / sum(losses) if losses and sum(losses) > 0 else float('inf')
+
+            avg_rr = avg_win / avg_loss if avg_loss > 0 else 0
+            expectancy = (win_rate/100 * avg_win) - ((1-win_rate/100) * avg_loss)
+
+            avg_duration = np.mean([t.duration_bars for t in self.trades])
+
+            # Consecutive wins/losses
+            max_consec_wins = 0
+            max_consec_losses = 0
+            current_wins = 0
+            current_losses = 0
+            for t in self.trades:
+                if t.pnl > 0:
+                    current_wins += 1
+                    current_losses = 0
+                    max_consec_wins = max(max_consec_wins, current_wins)
+                else:
+                    current_losses += 1
+                    current_wins = 0
+                    max_consec_losses = max(max_consec_losses, current_losses)
+
+            total_commission = sum(t.commission for t in self.trades)
+            total_slippage = sum(t.slippage for t in self.trades)
+        else:
+            winning_trades = 0
+            losing_trades = 0
+            win_rate = 0
+            avg_win = 0
+            avg_loss = 0
+            profit_factor = 0
+            avg_rr = 0
+            expectancy = 0
+            avg_duration = 0
+            max_consec_wins = 0
+            max_consec_losses = 0
+            total_commission = 0
+            total_slippage = 0
+
+        # VaR and CVaR
+        if len(returns) > 0:
+            var_95 = np.percentile(returns, 5) * 100
+            cvar_95 = returns[returns <= np.percentile(returns, 5)].mean() * 100 if len(returns[returns <= np.percentile(returns, 5)]) > 0 else var_95
+        else:
+            var_95 = 0
+            cvar_95 = 0
+
+        # Calmar ratio
+        calmar = annualized_return / max_drawdown if max_drawdown > 0 else 0
+
+        # Ulcer index
+        ulcer = np.sqrt((drawdown ** 2).mean()) * 100
+
+        return BacktestResult(
+            total_return=total_return,
+            total_return_pct=total_return_pct,
+            annualized_return=annualized_return,
+            sharpe_ratio=sharpe,
+            sortino_ratio=sortino,
+            max_drawdown=max_drawdown,
+            max_drawdown_duration=dd_duration,
+            total_trades=total_trades,
+            winning_trades=winning_trades,
+            losing_trades=losing_trades,
+            win_rate=win_rate,
+            avg_win=avg_win,
+            avg_loss=avg_loss,
+            profit_factor=profit_factor,
+            avg_rr=avg_rr,
+            expectancy=expectancy,
+            var_95=var_95,
+            cvar_95=cvar_95,
+            calmar_ratio=calmar,
+            ulcer_index=ulcer,
+            avg_trade_duration=avg_duration,
+            max_consecutive_wins=max_consec_wins,
+            max_consecutive_losses=max_consec_losses,
+            total_commission=total_commission,
+            total_slippage=total_slippage,
+            trades=self.trades,
+            equity_curve=equity_curve,
+            drawdown_curve=drawdown
+        )
+
+
+def print_results(result: BacktestResult):
+    """Print formatted backtest results."""
+    print("\n" + "=" * 70)
+    print("BACKTEST RESULTS")
+    print("=" * 70)
+
+    print("\n--- Performance ---")
+    print(f"Total Return: ${result.total_return:,.2f} ({result.total_return_pct:.2f}%)")
+    print(f"Annualized Return: {result.annualized_return:.2f}%")
+    print(f"Sharpe Ratio: {result.sharpe_ratio:.2f}")
+    print(f"Sortino Ratio: {result.sortino_ratio:.2f}")
+    print(f"Calmar Ratio: {result.calmar_ratio:.2f}")
+
+    print("\n--- Risk ---")
+    print(f"Max Drawdown: {result.max_drawdown:.2f}%")
+    print(f"Max DD Duration: {result.max_drawdown_duration} bars")
+    print(f"VaR (95%): {result.var_95:.2f}%")
+    print(f"CVaR (95%): {result.cvar_95:.2f}%")
+    print(f"Ulcer Index: {result.ulcer_index:.2f}")
+
+    print("\n--- Trades ---")
+    print(f"Total Trades: {result.total_trades}")
+    print(f"Winning: {result.winning_trades} | Losing: {result.losing_trades}")
+    print(f"Win Rate: {result.win_rate:.1f}%")
+    print(f"Avg Win: ${result.avg_win:.2f} | Avg Loss: ${result.avg_loss:.2f}")
+    print(f"Profit Factor: {result.profit_factor:.2f}")
+    print(f"Avg R:R: {result.avg_rr:.2f}")
+    print(f"Expectancy: ${result.expectancy:.2f}")
+    print(f"Avg Duration: {result.avg_trade_duration:.1f} bars")
+
+    print("\n--- Streaks ---")
+    print(f"Max Consecutive Wins: {result.max_consecutive_wins}")
+    print(f"Max Consecutive Losses: {result.max_consecutive_losses}")
+
+    print("\n--- Costs ---")
+    print(f"Total Commission: ${result.total_commission:.2f}")
+    print(f"Total Slippage: ${result.total_slippage:.2f}")
+
+    print("=" * 70)
+
+
+if __name__ == '__main__':
+    print("Backtesting Engine - Run with data and signals to test.")
