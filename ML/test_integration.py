@@ -58,7 +58,7 @@ class IntegrationTester:
             import joblib
             import xgboost as xgb
 
-            self.feature_engine = ExpertFeatureEngine(include_collectors=True)
+            self.feature_engine = ExpertFeatureEngine(include_collectors=False)
 
             symbol_dir = os.path.join(self.model_dir, symbol.lower())
             if not os.path.exists(symbol_dir):

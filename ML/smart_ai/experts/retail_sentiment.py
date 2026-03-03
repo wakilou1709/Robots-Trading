@@ -106,6 +106,8 @@ class RetailSentimentCollector:
                 'EURJPY': 'eurjpy',
                 'GBPJPY': 'gbpjpy',
                 'EURGBP': 'eurgbp',
+                'XAUUSD': 'gold',
+                'XAGUSD': 'silver',
             }
         }
 
@@ -123,10 +125,11 @@ class RetailSentimentCollector:
         """
         results = []
 
-        # Try each source
+        # Try each real source in priority order: Myfxbook → DailyFX
+        # No synthetic fallback — if all real sources fail, analyze() returns neutral (0.0)
         sources = [
             ('myfxbook', self._fetch_myfxbook),
-            ('synthetic', self._generate_synthetic_sentiment),
+            ('dailyfx', self._fetch_dailyfx_sentiment),
         ]
 
         for source_name, fetch_func in sources:
@@ -274,35 +277,42 @@ class RetailSentimentCollector:
     def _fetch_myfxbook(self, symbol: str) -> Optional[SentimentData]:
         """
         Fetch sentiment from Myfxbook community outlook.
-        Note: This is a simplified implementation. Real scraping may need
-        additional handling for JavaScript-rendered content.
+        Uses session with cookies and full browser headers to avoid blocking.
         """
         try:
             mapped_symbol = self._symbol_mappings['myfxbook'].get(symbol[:6])
             if not mapped_symbol:
                 return None
 
-            url = f"https://www.myfxbook.com/community/outlook/{mapped_symbol}"
-            headers = {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-            }
+            session = requests.Session()
+            session.headers.update({
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9',
+                'Accept-Encoding': 'gzip, deflate, br',
+                'Referer': 'https://www.myfxbook.com/',
+                'DNT': '1',
+                'Connection': 'keep-alive',
+            })
 
-            response = requests.get(url, headers=headers, timeout=10)
+            # Establish cookies first
+            try:
+                session.get('https://www.myfxbook.com/', timeout=10)
+            except Exception:
+                pass
+
+            url = f"https://www.myfxbook.com/community/outlook/{mapped_symbol}"
+            response = session.get(url, timeout=10)
             if response.status_code != 200:
                 return None
 
             soup = BeautifulSoup(response.text, 'html.parser')
 
-            # Try to find sentiment percentages
-            # This is a simplified parser - real implementation needs adjustment
-            # based on actual page structure
             long_pct = 50.0
             short_pct = 50.0
 
-            # Look for percentage text
             text = soup.get_text()
 
-            # Try to extract percentages using regex
             long_match = re.search(r'Long[:\s]+(\d+(?:\.\d+)?)\s*%', text, re.IGNORECASE)
             short_match = re.search(r'Short[:\s]+(\d+(?:\.\d+)?)\s*%', text, re.IGNORECASE)
 
@@ -324,16 +334,80 @@ class RetailSentimentCollector:
             logger.debug(f"Myfxbook fetch error: {e}")
             return None
 
+    def _fetch_dailyfx_sentiment(self, symbol: str) -> Optional[SentimentData]:
+        """
+        Fetch sentiment from DailyFX SSI (Speculative Sentiment Index).
+        DailyFX publishes public sentiment data for major pairs.
+        """
+        try:
+            # DailyFX sentiment page
+            symbol_map = {
+                'EURUSD': 'eur-usd', 'GBPUSD': 'gbp-usd', 'USDJPY': 'usd-jpy',
+                'AUDUSD': 'aud-usd', 'USDCAD': 'usd-cad', 'NZDUSD': 'nzd-usd',
+                'USDCHF': 'usd-chf', 'XAUUSD': 'xau-usd', 'XAGUSD': 'xag-usd',
+            }
+
+            mapped = symbol_map.get(symbol[:6])
+            if not mapped:
+                return None
+
+            url = f"https://www.dailyfx.com/sentiment-report"
+            session = requests.Session()
+            session.headers.update({
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language': 'en-US,en;q=0.9',
+                'Referer': 'https://www.dailyfx.com/',
+            })
+
+            response = session.get(url, timeout=10)
+            if response.status_code != 200:
+                return None
+
+            soup = BeautifulSoup(response.text, 'html.parser')
+            text = soup.get_text()
+
+            # Try to find sentiment data for the symbol
+            # DailyFX format varies; try multiple regex patterns
+            patterns = [
+                rf'{mapped}.*?(\d+(?:\.\d+)?)\s*%\s*(?:long|buy).*?(\d+(?:\.\d+)?)\s*%\s*(?:short|sell)',
+                rf'{mapped}.*?(?:long|buy)\s*(\d+(?:\.\d+)?)\s*%.*?(?:short|sell)\s*(\d+(?:\.\d+)?)\s*%',
+            ]
+
+            for pattern in patterns:
+                match = re.search(pattern, text, re.IGNORECASE | re.DOTALL)
+                if match:
+                    long_pct = float(match.group(1))
+                    short_pct = float(match.group(2))
+
+                    return SentimentData(
+                        source='dailyfx',
+                        symbol=symbol,
+                        long_pct=long_pct,
+                        short_pct=short_pct,
+                        net_position=long_pct - short_pct,
+                        timestamp=datetime.now(),
+                        reliability=0.7
+                    )
+
+            return None
+
+        except Exception as e:
+            logger.debug(f"DailyFX sentiment fetch error: {e}")
+            return None
+
     def _generate_synthetic_sentiment(self, symbol: str) -> SentimentData:
         """
         Generate synthetic sentiment data based on typical retail behavior.
-        Used as fallback when real data isn't available.
+        Used as LAST RESORT fallback when all real sources fail.
 
-        Retail traders tend to:
-        - Fade trends (contrarian)
-        - Add to losing positions
-        - Cut winners early
+        WARNING: This is NOT real sentiment data. It uses deterministic
+        pseudo-random values. Results should be treated with low confidence.
         """
+        logger.warning(
+            f"Using SYNTHETIC sentiment for {symbol} - all real sources failed. "
+            "Features will have low reliability (0.3). Consider checking network."
+        )
         # Base on time for consistency
         hour = datetime.now().hour
         day = datetime.now().day

@@ -68,8 +68,16 @@ class CryptoSentimentCollector:
     Sources:
     - Alternative.me Fear & Greed Index
     - CoinGecko global data
-    - Public funding rate data
+    - Binance Futures public endpoints (funding rates, long/short ratio)
     """
+
+    # Symbol mapping: crypto base → Binance futures symbol
+    BINANCE_SYMBOLS = {
+        'BTC': 'BTCUSDT', 'ETH': 'ETHUSDT', 'SOL': 'SOLUSDT',
+        'BNB': 'BNBUSDT', 'XRP': 'XRPUSDT', 'ADA': 'ADAUSDT',
+        'DOGE': 'DOGEUSDT', 'LTC': 'LTCUSDT', 'DOT': 'DOTUSDT',
+        'AVAX': 'AVAXUSDT', 'MATIC': 'MATICUSDT', 'LINK': 'LINKUSDT',
+    }
 
     def __init__(self, cache_dir: Optional[str] = None):
         self.cache_dir = cache_dir or os.path.join(
@@ -80,6 +88,7 @@ class CryptoSentimentCollector:
         # API endpoints
         self.fear_greed_api = "https://api.alternative.me/fng/"
         self.coingecko_api = "https://api.coingecko.com/api/v3"
+        self.binance_fapi = "https://fapi.binance.com"
 
         logger.info("CryptoSentimentCollector initialized")
 
@@ -168,41 +177,130 @@ class CryptoSentimentCollector:
         else:
             return int(dominance_score)
 
-    def estimate_funding_sentiment(self) -> Dict:
-        """
-        ESTIMATED funding rate sentiment derived from Fear & Greed index.
+    def _resolve_binance_symbol(self, symbol: str) -> str:
+        """Resolve a crypto symbol to Binance futures format."""
+        symbol = symbol.upper().replace('USD', '').replace('T', '')
+        return self.BINANCE_SYMBOLS.get(symbol, 'BTCUSDT')
 
-        WARNING: This does NOT use real exchange funding rates.
-        For accurate data, use Binance API: GET /fapi/v1/fundingRate
-        or Bybit API: GET /v5/market/funding/history
+    def _fetch_real_funding_rate(self, symbol: str = 'BTCUSDT') -> Optional[float]:
         """
+        Fetch real funding rate from Binance Futures (public, no API key needed).
+
+        GET https://fapi.binance.com/fapi/v1/fundingRate?symbol=BTCUSDT&limit=1
+        """
+        try:
+            response = requests.get(
+                f"{self.binance_fapi}/fapi/v1/fundingRate",
+                params={'symbol': symbol, 'limit': 1},
+                timeout=10
+            )
+            if response.status_code == 200:
+                data = response.json()
+                if data and len(data) > 0:
+                    rate = float(data[0].get('fundingRate', 0.0))
+                    logger.info(f"Real Binance funding rate for {symbol}: {rate:.6f}")
+                    return rate
+        except Exception as e:
+            logger.warning(f"Binance funding rate API error for {symbol}: {e}")
+        return None
+
+    def _fetch_real_long_short_ratio(self, symbol: str = 'BTCUSDT') -> Optional[float]:
+        """
+        Fetch real global long/short account ratio from Binance Futures (public).
+
+        GET https://fapi.binance.com/futures/data/globalLongShortAccountRatio
+        """
+        try:
+            response = requests.get(
+                f"{self.binance_fapi}/futures/data/globalLongShortAccountRatio",
+                params={'symbol': symbol, 'period': '1h', 'limit': 1},
+                timeout=10
+            )
+            if response.status_code == 200:
+                data = response.json()
+                if data and len(data) > 0:
+                    ratio = float(data[0].get('longShortRatio', 1.0))
+                    logger.info(f"Real Binance L/S ratio for {symbol}: {ratio:.4f}")
+                    return ratio
+        except Exception as e:
+            logger.warning(f"Binance L/S ratio API error for {symbol}: {e}")
+        return None
+
+    def get_funding_sentiment(self, symbol: str = 'BTCUSDT') -> Dict:
+        """
+        Get funding rate and long/short ratio.
+
+        Uses real Binance Futures public API first (free, no key needed).
+        Falls back to Fear & Greed estimation only if API fails.
+        """
+        binance_symbol = self._resolve_binance_symbol(symbol)
+
+        # Try real Binance data first
+        funding_rate = self._fetch_real_funding_rate(binance_symbol)
+        ls_ratio = self._fetch_real_long_short_ratio(binance_symbol)
+
+        if funding_rate is not None and ls_ratio is not None:
+            return {
+                'funding_rate': funding_rate,
+                'long_short_ratio': ls_ratio,
+                'source': 'binance_api'
+            }
+
+        # Partial success: use what we got
+        if funding_rate is not None:
+            logger.warning("L/S ratio unavailable, estimating from Fear & Greed")
+            fng = self.get_fear_greed_index()
+            value = fng['value']
+            if value > 70:
+                ls_ratio = 1.5 + (value - 70) / 30
+            elif value < 30:
+                ls_ratio = 0.5 + value / 60
+            else:
+                ls_ratio = 0.8 + value / 100
+            return {
+                'funding_rate': funding_rate,
+                'long_short_ratio': ls_ratio,
+                'source': 'binance_partial'
+            }
+
+        if ls_ratio is not None:
+            logger.warning("Funding rate unavailable, estimating from Fear & Greed")
+            fng = self.get_fear_greed_index()
+            value = fng['value']
+            estimated_funding = (value - 50) / 5000
+            return {
+                'funding_rate': estimated_funding,
+                'long_short_ratio': ls_ratio,
+                'source': 'binance_partial'
+            }
+
+        # Full fallback: both APIs failed
         logger.warning(
-            "Funding rate is ESTIMATED from Fear & Greed, not from exchange data. "
-            "Use Binance/Bybit API for real funding rates."
+            "Binance API unavailable, estimating funding from Fear & Greed. "
+            "Data quality is degraded."
         )
         fng = self.get_fear_greed_index()
         value = fng['value']
-
-        # Estimate funding rate from sentiment (NOT ACCURATE)
-        # High greed = positive funding (longs pay)
-        # High fear = negative funding (shorts pay)
-        estimated_funding = (value - 50) / 5000  # -0.01 to 0.01
-
-        # Long/short ratio estimate
+        estimated_funding = (value - 50) / 5000
         if value > 70:
-            ls_ratio = 1.5 + (value - 70) / 30  # 1.5 to 2.5
+            ls_ratio = 1.5 + (value - 70) / 30
         elif value < 30:
-            ls_ratio = 0.5 + value / 60  # 0.5 to 1.0
+            ls_ratio = 0.5 + value / 60
         else:
-            ls_ratio = 0.8 + value / 100  # 0.8 to 1.5
+            ls_ratio = 0.8 + value / 100
 
         return {
             'funding_rate': estimated_funding,
-            'long_short_ratio': ls_ratio
+            'long_short_ratio': ls_ratio,
+            'source': 'fear_greed_estimate'
         }
 
-    def collect(self) -> CryptoSentiment:
-        """Collect all sentiment metrics."""
+    def collect(self, symbol: str = 'BTCUSDT') -> CryptoSentiment:
+        """Collect all sentiment metrics.
+
+        Args:
+            symbol: Crypto symbol for funding rate data (e.g. 'BTC', 'BTCUSDT')
+        """
         timestamp = datetime.now()
 
         # Fear & Greed
@@ -215,8 +313,8 @@ class CryptoSentimentCollector:
         # Altcoin season
         altcoin_index = self.calculate_altcoin_season_index(btc_dominance)
 
-        # Funding/LS ratio
-        funding_data = self.estimate_funding_sentiment()
+        # Funding/LS ratio (real Binance API with fallback)
+        funding_data = self.get_funding_sentiment(symbol)
 
         sentiment = CryptoSentiment(
             timestamp=timestamp,
@@ -281,14 +379,14 @@ if __name__ == '__main__':
     print("Testing Crypto Sentiment Collector...")
     print("=" * 50)
 
-    sentiment = collector.collect()
+    sentiment = collector.collect('BTCUSDT')
 
     print(f"\n--- Current Sentiment ---")
     print(f"Fear & Greed Index: {sentiment.fear_greed_value} ({sentiment.fear_greed_classification})")
     print(f"BTC Dominance: {sentiment.btc_dominance:.1f}%")
     print(f"Altcoin Season Index: {sentiment.altcoin_season_index}")
-    print(f"Estimated Funding Rate: {sentiment.funding_rate:.4f}")
-    print(f"Long/Short Ratio: {sentiment.long_short_ratio:.2f}")
+    print(f"Funding Rate: {sentiment.funding_rate:.6f}")
+    print(f"Long/Short Ratio: {sentiment.long_short_ratio:.4f}")
 
     # Get features
     features = collector.calculate_features(sentiment)

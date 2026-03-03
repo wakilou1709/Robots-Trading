@@ -227,8 +227,11 @@ class LiquidationTracker:
         if funding_rate == 0.0 and open_interest == 0.0:
             logger.warning(
                 "LiquidationTracker: Using default funding_rate=0 and OI=0. "
-                "Pass real exchange data for accurate liquidation estimates."
+                "Pass real exchange data for accurate liquidation estimates. "
+                "Returning neutral metrics (risk=0)."
             )
+            return LiquidationMetrics(timestamp=datetime.now())
+
         metrics = LiquidationMetrics(timestamp=datetime.now())
 
         metrics.funding_rate = funding_rate

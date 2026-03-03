@@ -168,14 +168,63 @@ class IndicesTrainer:
 
         return df
 
-    def create_labels(self, df: pd.DataFrame, horizon: int = 5, threshold: float = 0.003) -> pd.Series:
+    def create_labels(self, df: pd.DataFrame, horizon: int = 8,
+                      tp_atr: float = 2.0, sl_atr: float = 1.5,
+                      method: str = 'triple_barrier') -> pd.Series:
         """
-        Create labels based on future returns
-        1 = bullish (price goes up > threshold)
-        0 = bearish/neutral
+        Create labels using triple-barrier method (aligned with WF backtest).
+        Falls back to simple threshold if method='simple'.
+
+        1 = bullish (TP hit first, or price up at horizon)
+        0 = bearish (SL hit first, or price down at horizon)
         """
-        future_returns = df['close'].shift(-horizon) / df['close'] - 1
-        labels = (future_returns > threshold).astype(int)
+        if method == 'simple':
+            future_returns = df['close'].shift(-horizon) / df['close'] - 1
+            return (future_returns > 0.003).astype(int)
+
+        high = df['high']
+        low = df['low']
+        close = df['close']
+
+        # ATR(14)
+        tr1 = high - low
+        tr2 = abs(high - close.shift(1))
+        tr3 = abs(low - close.shift(1))
+        tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
+        atr = tr.rolling(14).mean()
+
+        labels = pd.Series(index=df.index, dtype=float)
+
+        for i in range(len(df) - horizon):
+            entry_price = close.iloc[i]
+            if pd.isna(atr.iloc[i]) or atr.iloc[i] <= 0:
+                continue
+
+            take_profit = entry_price + tp_atr * atr.iloc[i]
+            stop_loss = entry_price - sl_atr * atr.iloc[i]
+
+            future_highs = high.iloc[i+1:i+horizon+1]
+            future_lows = low.iloc[i+1:i+horizon+1]
+            future_close = close.iloc[min(i+horizon, len(df)-1)]
+
+            tp_hit = (future_highs >= take_profit).any()
+            sl_hit = (future_lows <= stop_loss).any()
+
+            if tp_hit and not sl_hit:
+                labels.iloc[i] = 1
+            elif sl_hit and not tp_hit:
+                labels.iloc[i] = 0
+            elif tp_hit and sl_hit:
+                tp_idx = future_highs[future_highs >= take_profit].index[0]
+                sl_idx = future_lows[future_lows <= stop_loss].index[0]
+                labels.iloc[i] = 1 if tp_idx < sl_idx else 0
+            else:
+                labels.iloc[i] = 1 if future_close > entry_price else 0
+
+        labels = labels.dropna().astype(int)
+        logger.info(f"Triple-barrier labels: {len(labels)} samples, "
+                    f"{labels.mean()*100:.1f}% bullish, horizon={horizon}, "
+                    f"tp_atr={tp_atr}, sl_atr={sl_atr}")
         return labels
 
     def train_symbol(self, symbol: str) -> Dict:
@@ -217,11 +266,15 @@ class IndicesTrainer:
                 features_df[col] = df_h1[col]
                 feature_names.append(col)
 
-        # Create labels
-        labels = self.create_labels(df_h1)
+        # Create triple-barrier labels (aligned with WF backtest)
+        labels = self.create_labels(df_h1, horizon=8, tp_atr=2.0, sl_atr=1.5)
 
-        # Align data
-        valid_idx = ~(features_df.isna().any(axis=1) | labels.isna())
+        # Align data - only keep indices present in both features and labels
+        common_idx = features_df.index.intersection(labels.index)
+        features_df = features_df.loc[common_idx]
+        labels = labels.loc[common_idx]
+
+        valid_idx = ~features_df.isna().any(axis=1)
         X = features_df[valid_idx]
         y = labels[valid_idx]
 
@@ -249,98 +302,150 @@ class IndicesTrainer:
         X_train, X_test = X.iloc[:split_idx], X.iloc[split_idx:]
         y_train, y_test = y.iloc[:split_idx], y.iloc[split_idx:]
 
+        # RobustScaler - handles outliers better than StandardScaler
+        from sklearn.preprocessing import RobustScaler
+        scaler = RobustScaler()
+        X_train_scaled = pd.DataFrame(
+            scaler.fit_transform(X_train), index=X_train.index, columns=X_train.columns
+        )
+        X_test_scaled = pd.DataFrame(
+            scaler.transform(X_test), index=X_test.index, columns=X_test.columns
+        )
+
+        # Early stopping: internal train/val split (80/20 of training set)
+        val_split = int(len(X_train_scaled) * 0.8)
+        X_tr = X_train_scaled.iloc[:val_split]
+        y_tr = y_train.iloc[:val_split]
+        X_va = X_train_scaled.iloc[val_split:]
+        y_va = y_train.iloc[val_split:]
+
         # Train models
         from xgboost import XGBClassifier
         from lightgbm import LGBMClassifier
         from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
+        from sklearn.neural_network import MLPClassifier
+        import lightgbm as lgb_module
 
         models = {}
         results = {}
 
-        # XGBoost
+        # XGBoost - stronger regularisation
         logger.info("Training XGBoost...")
-        xgb = XGBClassifier(
-            n_estimators=200,
-            max_depth=6,
-            learning_rate=0.05,
-            subsample=0.8,
+        xgb_model = XGBClassifier(
+            n_estimators=500,
+            max_depth=4,
+            learning_rate=0.03,
+            subsample=0.7,
             colsample_bytree=0.8,
+            min_child_weight=5,
+            gamma=0.2,
+            reg_alpha=0.5,
+            reg_lambda=2.0,
             random_state=42,
-            verbosity=0
+            verbosity=0,
+            early_stopping_rounds=50,
+            eval_metric='logloss'
         )
-        xgb.fit(X_train, y_train)
-        xgb_acc = xgb.score(X_test, y_test)
-        models['xgb'] = xgb
+        xgb_model.fit(X_tr, y_tr, eval_set=[(X_va, y_va)], verbose=False)
+        xgb_acc = xgb_model.score(X_test_scaled, y_test)
+        models['xgb'] = xgb_model
         results['xgb_acc'] = xgb_acc
-        logger.info(f"  XGBoost: {xgb_acc:.4f}")
+        logger.info(f"  XGBoost: {xgb_acc:.4f} (best_iter={xgb_model.best_iteration})")
 
-        # LightGBM
+        # LightGBM - stronger regularisation + early stopping
         logger.info("Training LightGBM...")
-        lgb = LGBMClassifier(
-            n_estimators=200,
-            max_depth=6,
-            learning_rate=0.05,
-            subsample=0.8,
+        lgb_model = LGBMClassifier(
+            n_estimators=500,
+            max_depth=4,
+            learning_rate=0.03,
+            subsample=0.7,
             colsample_bytree=0.8,
+            min_child_weight=5,
+            reg_alpha=0.5,
+            reg_lambda=2.0,
             random_state=42,
             verbose=-1
         )
-        lgb.fit(X_train, y_train)
-        lgb_acc = lgb.score(X_test, y_test)
-        models['lgb'] = lgb
+        lgb_model.fit(
+            X_tr, y_tr,
+            eval_set=[(X_va, y_va)],
+            callbacks=[lgb_module.early_stopping(50, verbose=False)]
+        )
+        lgb_acc = lgb_model.score(X_test_scaled, y_test)
+        models['lgb'] = lgb_model
         results['lgb_acc'] = lgb_acc
-        logger.info(f"  LightGBM: {lgb_acc:.4f}")
+        logger.info(f"  LightGBM: {lgb_acc:.4f} (best_iter={lgb_model.best_iteration_})")
 
-        # Random Forest
+        # Random Forest - stronger regularisation
         logger.info("Training Random Forest...")
-        rf = RandomForestClassifier(
+        rf_model = RandomForestClassifier(
             n_estimators=150,
-            max_depth=10,
-            min_samples_split=20,
+            max_depth=6,
+            min_samples_split=15,
+            min_samples_leaf=10,
             random_state=42,
             n_jobs=-1
         )
-        rf.fit(X_train, y_train)
-        rf_acc = rf.score(X_test, y_test)
-        models['rf'] = rf
+        rf_model.fit(X_train_scaled, y_train)
+        rf_acc = rf_model.score(X_test_scaled, y_test)
+        models['rf'] = rf_model
         results['rf_acc'] = rf_acc
         logger.info(f"  Random Forest: {rf_acc:.4f}")
 
-        # Gradient Boosting
+        # Gradient Boosting - stronger regularisation
         logger.info("Training Gradient Boosting...")
-        gb = GradientBoostingClassifier(
+        gb_model = GradientBoostingClassifier(
             n_estimators=150,
-            max_depth=5,
+            max_depth=4,
             learning_rate=0.05,
-            subsample=0.8,
+            subsample=0.7,
             random_state=42
         )
-        gb.fit(X_train, y_train)
-        gb_acc = gb.score(X_test, y_test)
-        models['gb'] = gb
+        gb_model.fit(X_train_scaled, y_train)
+        gb_acc = gb_model.score(X_test_scaled, y_test)
+        models['gb'] = gb_model
         results['gb_acc'] = gb_acc
         logger.info(f"  Gradient Boosting: {gb_acc:.4f}")
 
-        # Ensemble predictions
-        pred_xgb = xgb.predict_proba(X_test)[:, 1]
-        pred_lgb = lgb.predict_proba(X_test)[:, 1]
-        pred_rf = rf.predict_proba(X_test)[:, 1]
-        pred_gb = gb.predict_proba(X_test)[:, 1]
+        # MLP - 5th model
+        logger.info("Training MLP...")
+        mlp_model = MLPClassifier(
+            hidden_layer_sizes=(64, 32),
+            activation='relu',
+            max_iter=300,
+            early_stopping=True,
+            validation_fraction=0.15,
+            alpha=0.01,
+            random_state=42
+        )
+        mlp_model.fit(X_train_scaled, y_train)
+        mlp_acc = mlp_model.score(X_test_scaled, y_test)
+        models['mlp'] = mlp_model
+        results['mlp_acc'] = mlp_acc
+        logger.info(f"  MLP: {mlp_acc:.4f}")
 
-        # Weighted ensemble
-        accuracies = np.array([xgb_acc, lgb_acc, rf_acc, gb_acc])
+        # Ensemble predictions (5 models)
+        pred_xgb = xgb_model.predict_proba(X_test_scaled)[:, 1]
+        pred_lgb = lgb_model.predict_proba(X_test_scaled)[:, 1]
+        pred_rf = rf_model.predict_proba(X_test_scaled)[:, 1]
+        pred_gb = gb_model.predict_proba(X_test_scaled)[:, 1]
+        pred_mlp = mlp_model.predict_proba(X_test_scaled)[:, 1]
+
+        # Weighted ensemble (5 models)
+        accuracies = np.array([xgb_acc, lgb_acc, rf_acc, gb_acc, mlp_acc])
         weights = accuracies / accuracies.sum()
 
         ensemble_proba = (
             weights[0] * pred_xgb +
             weights[1] * pred_lgb +
             weights[2] * pred_rf +
-            weights[3] * pred_gb
+            weights[3] * pred_gb +
+            weights[4] * pred_mlp
         )
         ensemble_pred = (ensemble_proba > 0.5).astype(int)
         ensemble_acc = (ensemble_pred == y_test).mean()
         results['ensemble_acc'] = ensemble_acc
-        logger.info(f"  Ensemble: {ensemble_acc:.4f}")
+        logger.info(f"  Ensemble (5 models): {ensemble_acc:.4f}")
 
         # Confidence analysis
         logger.info("\nConfidence Analysis:")
@@ -352,18 +457,21 @@ class IndicesTrainer:
                 coverage = mask.mean()
                 logger.info(f"  >= {int(threshold*100)}%: Acc={conf_acc*100:.2f}%, Coverage={coverage*100:.1f}%")
                 confidence_results[f"{int(threshold*100)}%"] = {
-                    'acc': conf_acc,
-                    'coverage': coverage
+                    'acc': float(conf_acc),
+                    'coverage': float(coverage)
                 }
 
-        # Save models
+        # Save models + scaler
         symbol_dir = self.models_dir / symbol.lower()
         symbol_dir.mkdir(parents=True, exist_ok=True)
 
         for name, model in models.items():
             joblib.dump(model, symbol_dir / f'{symbol.lower()}_{name}.joblib')
 
-        # Save metadata
+        # Save scaler
+        joblib.dump(scaler, symbol_dir / f'{symbol.lower()}_scaler.joblib')
+
+        # Save metadata (updated with new fields)
         metadata = {
             'symbol': symbol,
             'n_samples': len(X),
@@ -373,8 +481,15 @@ class IndicesTrainer:
             'lgb_acc': float(lgb_acc),
             'rf_acc': float(rf_acc),
             'gb_acc': float(gb_acc),
+            'mlp_acc': float(mlp_acc),
             'ensemble_acc': float(ensemble_acc),
             'weights': weights.tolist(),
+            'has_scaler': True,
+            'has_mlp': True,
+            'label_method': 'triple_barrier',
+            'label_horizon': 8,
+            'tp_atr': 2.0,
+            'sl_atr': 1.5,
             'confidence_analysis': confidence_results,
             'trained_at': datetime.now().isoformat()
         }
@@ -407,21 +522,21 @@ class IndicesTrainer:
         print("\n" + "="*70)
         print("INDICES TRAINING SUMMARY")
         print("="*70)
-        print(f"\n{'Symbol':<12} {'XGB':<10} {'LGB':<10} {'RF':<10} {'GB':<10} {'Ensemble':<10}")
-        print("-"*62)
+        print(f"\n{'Symbol':<12} {'XGB':<10} {'LGB':<10} {'RF':<10} {'GB':<10} {'MLP':<10} {'Ensemble':<10}")
+        print("-"*72)
 
         ensemble_accs = []
         for symbol, results in all_results.items():
             if results:
                 print(f"{symbol:<12} {results['xgb_acc']*100:<10.2f} {results['lgb_acc']*100:<10.2f} "
                       f"{results['rf_acc']*100:<10.2f} {results['gb_acc']*100:<10.2f} "
-                      f"{results['ensemble_acc']*100:<10.2f}")
+                      f"{results.get('mlp_acc', 0)*100:<10.2f} {results['ensemble_acc']*100:<10.2f}")
                 ensemble_accs.append(results['ensemble_acc'])
 
         if ensemble_accs:
             avg_acc = np.mean(ensemble_accs)
-            print("-"*62)
-            print(f"{'AVERAGE':<52} {avg_acc*100:<10.2f}")
+            print("-"*72)
+            print(f"{'AVERAGE':<62} {avg_acc*100:<10.2f}")
 
             print("\n" + "="*70)
             if avg_acc >= 0.55:

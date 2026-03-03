@@ -213,7 +213,42 @@ class FedCollector(BaseIndicesCollector):
     Tracks FOMC meetings, rate decisions, and Fed speak
     """
 
-    # 2024-2025 FOMC meeting dates (approximate)
+    # FOMC meeting dates 2017-2026
+    FOMC_DATES_2017 = [
+        (2, 1), (3, 15), (5, 3), (6, 14),
+        (7, 26), (9, 20), (11, 1), (12, 13)
+    ]
+
+    FOMC_DATES_2018 = [
+        (1, 31), (3, 21), (5, 2), (6, 13),
+        (8, 1), (9, 26), (11, 8), (12, 19)
+    ]
+
+    FOMC_DATES_2019 = [
+        (1, 30), (3, 20), (5, 1), (6, 19),
+        (7, 31), (9, 18), (10, 30), (12, 11)
+    ]
+
+    FOMC_DATES_2020 = [
+        (1, 29), (3, 3), (3, 15), (4, 29),
+        (6, 10), (7, 29), (9, 16), (11, 5), (12, 16)
+    ]
+
+    FOMC_DATES_2021 = [
+        (1, 27), (3, 17), (4, 28), (6, 16),
+        (7, 28), (9, 22), (11, 3), (12, 15)
+    ]
+
+    FOMC_DATES_2022 = [
+        (1, 26), (3, 16), (5, 4), (6, 15),
+        (7, 27), (9, 21), (11, 2), (12, 14)
+    ]
+
+    FOMC_DATES_2023 = [
+        (2, 1), (3, 22), (5, 3), (6, 14),
+        (7, 26), (9, 20), (11, 1), (12, 13)
+    ]
+
     FOMC_DATES_2024 = [
         (1, 31), (3, 20), (5, 1), (6, 12),
         (7, 31), (9, 18), (11, 7), (12, 18)
@@ -286,6 +321,13 @@ class FedCollector(BaseIndicesCollector):
 
     def _get_fomc_dates(self, year: int) -> List[tuple]:
         known_dates = {
+            2017: self.FOMC_DATES_2017,
+            2018: self.FOMC_DATES_2018,
+            2019: self.FOMC_DATES_2019,
+            2020: self.FOMC_DATES_2020,
+            2021: self.FOMC_DATES_2021,
+            2022: self.FOMC_DATES_2022,
+            2023: self.FOMC_DATES_2023,
             2024: self.FOMC_DATES_2024,
             2025: self.FOMC_DATES_2025,
             2026: self.FOMC_DATES_2026,
@@ -533,10 +575,11 @@ class SessionCollector(BaseIndicesCollector):
     def collect(self) -> Dict[str, Any]:
         """Collect session-related data"""
         now = datetime.now()
+        now_utc = datetime.utcnow()
 
-        # Convert to Eastern Time with DST awareness
-        utc_offset = self._get_et_offset(now)
-        et_hour = (now.hour + utc_offset + 24) % 24
+        # Convert UTC to Eastern Time with DST awareness
+        utc_offset = self._get_et_offset(now_utc)
+        et_hour = (now_utc.hour + utc_offset + 24) % 24
 
         # Determine current session
         if et_hour < 4:
@@ -576,8 +619,8 @@ class SessionCollector(BaseIndicesCollector):
             session_quality = 'LOW'
             liquidity = 'VERY_LOW'
 
-        # Market open/close flags
-        market_open = 9 <= et_hour < 16 and now.weekday() < 5
+        # Market open/close flags (use UTC weekday to avoid local timezone issues)
+        market_open = 9 <= et_hour < 16 and now_utc.weekday() < 5
 
         # First/last 30 minutes (most volatile)
         opening_volatility = et_hour == 9

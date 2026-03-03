@@ -108,6 +108,7 @@ class COTCollector:
         self.history_weeks = history_weeks
         self._cot_data: Dict[str, List[COTData]] = {}
         self._last_fetch: Dict[str, datetime] = {}
+        self._using_fallback = False
 
         # CFTC API base URL
         self.api_url = "https://publicreporting.cftc.gov/resource/jun7-fc8e.json"
@@ -212,8 +213,23 @@ class COTCollector:
         Get COT features for ML model.
 
         Returns:
-            Dict with COT features
+            Dict with COT features (all 0.0 if using fallback data)
         """
+        # Return neutral features when using fallback to prevent
+        # model learning on constant 50000/50000 positions
+        if self._using_fallback:
+            return {
+                'cot_score': 0.0, 'cot_strength': 0.0,
+                'cot_long_base': 0.0, 'cot_short_base': 0.0,
+                'cot_commercial_divergence': 0.0,
+                'cot_extreme_positioning': 0.0,
+                'cot_positioning_shift': 0.0,
+                'cot_base_net_pct': 0.0, 'cot_base_extreme_long': 0.0,
+                'cot_base_extreme_short': 0.0, 'cot_base_commercial_pct': 0.0,
+                'cot_quote_net_pct': 0.0, 'cot_quote_extreme_long': 0.0,
+                'cot_quote_extreme_short': 0.0, 'cot_quote_commercial_pct': 0.0,
+            }
+
         analysis = self.analyze(symbol)
 
         features = {
@@ -369,6 +385,12 @@ class COTCollector:
 
     def _generate_fallback_data(self, currency: str) -> List[COTData]:
         """Generate fallback COT data when API unavailable."""
+        self._using_fallback = True
+        logger.warning(
+            f"COT API unavailable for {currency} - using neutral fallback data. "
+            "COT features will be returned as 0.0 to prevent model "
+            "learning on constant 50000/50000 positions."
+        )
         # Generate neutral positioning data
         fallback = []
         base_date = datetime.now()

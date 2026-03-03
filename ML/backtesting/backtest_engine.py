@@ -59,18 +59,33 @@ class Position:
     stop_loss: float
     take_profit: float
     entry_bar: int
+    # Tracking fields for advanced trade management
+    highest_price: float = 0.0
+    lowest_price: float = float('inf')
+    original_stop_loss: float = 0.0
+    trailing_active: bool = False
+    original_size: float = 0.0
+    partial_tp_taken: bool = False
+    entry_regime: int = 1
 
 
-    # Per-symbol cost overrides: {symbol: {spread_pips, commission_per_lot, slippage_pips}}
+    # Per-symbol cost overrides
+    # pip_size: price movement per pip (0.0001 for forex, 0.10 for gold, etc.)
+    # pip_value_usd: USD value of 1 pip per 1 standard lot
+    #   Forex: 100,000 units * 0.0001 = $10/pip
+    #   Gold:  100 oz * $0.10 = $10/pip
+    #   BTC:   1 BTC * $1.00 = $1/pip
 SYMBOL_COSTS = {
-    'EURUSD': {'spread_pips': 1.2, 'commission_per_lot': 7.0, 'slippage_pips': 0.5},
-    'GBPUSD': {'spread_pips': 1.5, 'commission_per_lot': 7.0, 'slippage_pips': 0.7},
-    'USDJPY': {'spread_pips': 1.3, 'commission_per_lot': 7.0, 'slippage_pips': 0.5},
-    'AUDUSD': {'spread_pips': 1.5, 'commission_per_lot': 7.0, 'slippage_pips': 0.6},
-    'USDCAD': {'spread_pips': 1.8, 'commission_per_lot': 7.0, 'slippage_pips': 0.7},
-    'XAUUSD': {'spread_pips': 3.0, 'commission_per_lot': 10.0, 'slippage_pips': 1.5},
-    'BTCUSD': {'spread_pips': 50.0, 'commission_per_lot': 0.0, 'slippage_pips': 20.0},
-    'ETHUSDT': {'spread_pips': 3.0, 'commission_per_lot': 0.0, 'slippage_pips': 2.0},
+    'EURUSD': {'spread_pips': 1.2, 'commission_per_lot': 7.0, 'slippage_pips': 0.5, 'pip_size': 0.0001, 'pip_value_usd': 10.0},
+    'GBPUSD': {'spread_pips': 1.5, 'commission_per_lot': 7.0, 'slippage_pips': 0.7, 'pip_size': 0.0001, 'pip_value_usd': 10.0},
+    'USDJPY': {'spread_pips': 1.3, 'commission_per_lot': 7.0, 'slippage_pips': 0.5, 'pip_size': 0.01, 'pip_value_usd': 10.0},
+    'AUDUSD': {'spread_pips': 1.5, 'commission_per_lot': 7.0, 'slippage_pips': 0.6, 'pip_size': 0.0001, 'pip_value_usd': 10.0},
+    'USDCAD': {'spread_pips': 1.8, 'commission_per_lot': 7.0, 'slippage_pips': 0.7, 'pip_size': 0.0001, 'pip_value_usd': 10.0},
+    'XAUUSD': {'spread_pips': 3.0, 'commission_per_lot': 10.0, 'slippage_pips': 1.5, 'pip_size': 0.10, 'pip_value_usd': 10.0},
+    'XAGUSD': {'spread_pips': 5.0, 'commission_per_lot': 10.0, 'slippage_pips': 2.0, 'pip_size': 0.01, 'pip_value_usd': 50.0},
+    'US500': {'spread_pips': 0.5, 'commission_per_lot': 5.0, 'slippage_pips': 0.3, 'pip_size': 0.01, 'pip_value_usd': 10.0},
+    'BTCUSD': {'spread_pips': 50.0, 'commission_per_lot': 0.0, 'slippage_pips': 20.0, 'pip_size': 1.0, 'pip_value_usd': 1.0},
+    'ETHUSDT': {'spread_pips': 3.0, 'commission_per_lot': 0.0, 'slippage_pips': 2.0, 'pip_size': 0.10, 'pip_value_usd': 1.0},
 }
 
 
@@ -104,6 +119,41 @@ class BacktestConfig:
     # Filters
     min_quality_score: int = 50
     allowed_regimes: List[int] = field(default_factory=lambda: [0, 1, 2])  # Exclude CHOPPY
+
+    # Trailing stop (disabled by default)
+    trailing_stop_enabled: bool = False
+    trailing_activation_atr: float = 1.0  # Activate after 1 ATR profit
+    trailing_distance_atr: float = 1.0  # Trail at 1 ATR distance
+
+    # Confidence-based position sizing (disabled by default)
+    confidence_sizing_enabled: bool = False
+    kelly_fraction: float = 0.5  # Half-Kelly
+
+    # Partial take profit (disabled by default)
+    partial_tp_enabled: bool = False
+    partial_tp_atr: float = 1.0  # Take partial at 1 ATR profit
+    partial_tp_fraction: float = 0.5  # Close 50% of position
+    breakeven_after_partial: bool = True  # Move SL to breakeven after partial TP
+
+    # Session-end exit (disabled by default)
+    session_end_exit_enabled: bool = False
+    session_end_hour: int = 21  # UTC hour to exit
+    session_end_min_bars: int = 4  # Min bars held before session exit
+
+    # Regime-change exit (disabled by default)
+    regime_change_exit_enabled: bool = False
+
+    # Session filter (disabled by default)
+    session_filter_enabled: bool = False
+    allowed_hours: Optional[List[int]] = None
+
+    # Dynamic slippage (off by default for backward compat)
+    dynamic_slippage_enabled: bool = False
+    atr_median_window: int = 100      # Rolling median for "normal" ATR
+    vol_ratio_floor: float = 0.5      # Min slippage multiplier
+    vol_ratio_cap: float = 3.0        # Max slippage multiplier (3x during crisis)
+    spread_vol_sensitivity: float = 0.8  # Spread widens less aggressively
+    spread_vol_cap: float = 2.5       # Max spread multiplier
 
 
 @dataclass
@@ -173,6 +223,7 @@ class BacktestEngine:
         self.trades: List[Trade] = []
         self.equity_history: List[Tuple[datetime, float]] = []
         self.daily_pnl: Dict[str, float] = {}
+        self.pip_value_usd: float = 10.0  # default, overridden in run()
 
     def run(self, df: pd.DataFrame,
             signals: pd.DataFrame,
@@ -197,6 +248,12 @@ class BacktestEngine:
         # Calculate ATR for position sizing
         df['atr'] = self._calculate_atr(df)
 
+        # Pre-compute rolling ATR median for dynamic slippage
+        if self.config.dynamic_slippage_enabled:
+            df['atr_median'] = df['atr'].rolling(
+                self.config.atr_median_window, min_periods=20
+            ).median()
+
         # Apply per-symbol cost overrides
         symbol_costs = SYMBOL_COSTS.get(symbol, {})
         if symbol_costs:
@@ -204,8 +261,9 @@ class BacktestEngine:
             self.config.commission_per_lot = symbol_costs.get('commission_per_lot', self.config.commission_per_lot)
             self.config.slippage_pips = symbol_costs.get('slippage_pips', self.config.slippage_pips)
 
-        # Get pip value
-        pip_value = 0.0001 if 'JPY' not in symbol else 0.01
+        # Get pip size and pip value from symbol config (falls back to forex defaults)
+        pip_value = symbol_costs.get('pip_size', 0.0001 if 'JPY' not in symbol else 0.01)
+        self.pip_value_usd = symbol_costs.get('pip_value_usd', 10.0)
 
         logger.info(f"Running backtest on {len(df)} bars...")
 
@@ -224,7 +282,8 @@ class BacktestEngine:
 
             # Manage existing position
             if self.position is not None:
-                self._manage_position(bar, i, pip_value, date_str)
+                sig = signals.iloc[i] if i < len(signals) else None
+                self._manage_position(bar, i, pip_value, date_str, sig)
 
             # Check for new signal
             if self.position is None and i < len(signals):
@@ -243,6 +302,12 @@ class BacktestEngine:
     def _check_entry(self, signal: pd.Series, bar: pd.Series,
                      bar_idx: int, pip_value: float):
         """Check if we should enter a trade."""
+        # Session filter
+        if self.config.session_filter_enabled and self.config.allowed_hours is not None:
+            current_hour = bar.name.hour if hasattr(bar.name, 'hour') else 0
+            if current_hour not in self.config.allowed_hours:
+                return
+
         direction = signal.get('direction', 1)  # Default HOLD
         quality = signal.get('quality', 0)
         regime = signal.get('regime', 1)
@@ -259,8 +324,7 @@ class BacktestEngine:
         trade_type = TradeType.BUY if direction == 2 else TradeType.SELL
 
         # Calculate entry price with slippage
-        spread = self.config.spread_pips * pip_value
-        slippage = self.config.slippage_pips * pip_value
+        spread, slippage = self._get_dynamic_costs(bar, pip_value)
 
         if trade_type == TradeType.BUY:
             entry_price = bar['close'] + spread / 2 + slippage
@@ -269,6 +333,8 @@ class BacktestEngine:
 
         # Calculate SL/TP
         atr = bar['atr']
+        if pd.isna(atr) or atr <= 0:
+            return  # No valid ATR — skip trade
         if trade_type == TradeType.BUY:
             stop_loss = entry_price - self.config.default_sl_atr * atr
             take_profit = entry_price + self.config.default_tp_atr * atr
@@ -278,13 +344,36 @@ class BacktestEngine:
 
         # Calculate position size
         risk_amount = self.equity * self.config.risk_per_trade
+
+        # Confidence-based sizing (Kelly criterion)
+        if self.config.confidence_sizing_enabled:
+            # Map quality (50-100) to win probability (0.52-0.70)
+            win_prob = 0.52 + (quality - 50) / 50 * 0.18
+            win_prob = max(0.52, min(0.70, win_prob))
+            # Assume R:R = TP/SL ratio as the payoff
+            b = self.config.default_tp_atr / self.config.default_sl_atr
+            q = 1.0 - win_prob
+            kelly = (win_prob * b - q) / b
+            kelly = max(0.0, kelly)
+            # Scale risk: 0.5x to 1.5x base risk
+            sizing_multiplier = 0.5 + kelly * self.config.kelly_fraction
+            sizing_multiplier = max(0.5, min(1.5, sizing_multiplier))
+            risk_amount *= sizing_multiplier
+
         sl_pips = abs(entry_price - stop_loss) / pip_value
         size = self._calculate_position_size(risk_amount, sl_pips)
 
         if size < self.config.min_lot_size:
             return  # Position too small
 
-        # Open position
+        # Skip trade if min lot size forces risk beyond 1.5x budget
+        # (prevents outsized losses when ATR is very high, e.g. COVID)
+        if size == self.config.min_lot_size:
+            actual_risk = sl_pips * self.pip_value_usd * size
+            if actual_risk > risk_amount * 1.5:
+                return  # Actual risk too far above budget
+
+        # Open position with tracking fields
         self.position = Position(
             entry_time=bar.name,
             trade_type=trade_type,
@@ -292,27 +381,98 @@ class BacktestEngine:
             size=size,
             stop_loss=stop_loss,
             take_profit=take_profit,
-            entry_bar=bar_idx
+            entry_bar=bar_idx,
+            highest_price=entry_price if trade_type == TradeType.BUY else float('inf'),
+            lowest_price=entry_price if trade_type == TradeType.SELL else float('inf'),
+            original_stop_loss=stop_loss,
+            original_size=size,
+            entry_regime=regime,
         )
 
     def _manage_position(self, bar: pd.Series, bar_idx: int,
-                        pip_value: float, date_str: str):
+                        pip_value: float, date_str: str,
+                        signal: pd.Series = None):
         """Manage open position - check for exit conditions."""
         pos = self.position
+        bars_held = bar_idx - pos.entry_bar
+        atr = bar.get('atr', 0)
+        if pd.isna(atr) or atr <= 0:
+            atr = abs(pos.entry_price - pos.original_stop_loss) / self.config.default_sl_atr
 
-        # Check stop loss
+        # 1. Update price tracking
+        if pos.trade_type == TradeType.BUY:
+            pos.highest_price = max(pos.highest_price, bar['high'])
+        else:
+            pos.lowest_price = min(pos.lowest_price, bar['low'])
+
+        # 2. Session-end exit
+        if self.config.session_end_exit_enabled:
+            bar_hour = bar.name.hour if hasattr(bar.name, 'hour') else 0
+            if bar_hour >= self.config.session_end_hour and bars_held >= self.config.session_end_min_bars:
+                self._close_position(bar, bar_idx, pip_value, 'session_end', date_str)
+                return
+
+        # 3. Regime-change exit (TRENDING→other or VOLATILE→other)
+        if self.config.regime_change_exit_enabled and signal is not None:
+            current_regime = signal.get('regime', pos.entry_regime)
+            if pos.entry_regime == 0 and current_regime != 0:  # Was TRENDING, now not
+                self._close_position(bar, bar_idx, pip_value, 'regime_change', date_str)
+                return
+            if pos.entry_regime == 2 and current_regime != 2:  # Was VOLATILE, now not
+                self._close_position(bar, bar_idx, pip_value, 'regime_change', date_str)
+                return
+
+        # 4. Partial take profit
+        if self.config.partial_tp_enabled and not pos.partial_tp_taken:
+            if pos.trade_type == TradeType.BUY:
+                profit_atr = (bar['high'] - pos.entry_price) / atr if atr > 0 else 0
+            else:
+                profit_atr = (pos.entry_price - bar['low']) / atr if atr > 0 else 0
+
+            if profit_atr >= self.config.partial_tp_atr:
+                self._partial_close(bar, bar_idx, pip_value, date_str,
+                                   self.config.partial_tp_fraction)
+                if self.position is None:
+                    return  # Fully closed (remainder too small)
+                # Move SL to breakeven after partial TP
+                if self.config.breakeven_after_partial:
+                    pos.stop_loss = pos.entry_price
+
+        # 5. Trailing stop
+        if self.config.trailing_stop_enabled:
+            trail_dist = self.config.trailing_distance_atr
+
+            if pos.trade_type == TradeType.BUY:
+                profit_atr = (pos.highest_price - pos.entry_price) / atr if atr > 0 else 0
+                if profit_atr >= self.config.trailing_activation_atr:
+                    new_sl = pos.highest_price - trail_dist * atr
+                    if new_sl > pos.stop_loss:  # Only tighten, never loosen
+                        pos.stop_loss = new_sl
+                        pos.trailing_active = True
+            else:
+                profit_atr = (pos.entry_price - pos.lowest_price) / atr if atr > 0 else 0
+                if profit_atr >= self.config.trailing_activation_atr:
+                    new_sl = pos.lowest_price + trail_dist * atr
+                    if new_sl < pos.stop_loss:  # Only tighten, never loosen
+                        pos.stop_loss = new_sl
+                        pos.trailing_active = True
+
+        # 6. Check SL/TP
         if pos.trade_type == TradeType.BUY:
             if bar['low'] <= pos.stop_loss:
-                self._close_position(bar, bar_idx, pip_value, 'stop_loss',
+                reason = 'trailing_stop' if pos.trailing_active else 'stop_loss'
+                self._close_position(bar, bar_idx, pip_value, reason,
                                     date_str, exit_price=pos.stop_loss)
                 return
+            # TP always active (even with trailing) — lets winners reach full target
             if bar['high'] >= pos.take_profit:
                 self._close_position(bar, bar_idx, pip_value, 'take_profit',
                                     date_str, exit_price=pos.take_profit)
                 return
         else:
             if bar['high'] >= pos.stop_loss:
-                self._close_position(bar, bar_idx, pip_value, 'stop_loss',
+                reason = 'trailing_stop' if pos.trailing_active else 'stop_loss'
+                self._close_position(bar, bar_idx, pip_value, reason,
                                     date_str, exit_price=pos.stop_loss)
                 return
             if bar['low'] <= pos.take_profit:
@@ -320,8 +480,7 @@ class BacktestEngine:
                                     date_str, exit_price=pos.take_profit)
                 return
 
-        # Check max holding time
-        bars_held = bar_idx - pos.entry_bar
+        # 7. Check max holding time
         if bars_held >= self.config.max_holding_bars:
             self._close_position(bar, bar_idx, pip_value, 'timeout', date_str)
 
@@ -332,9 +491,8 @@ class BacktestEngine:
         pos = self.position
 
         # Calculate exit price
+        spread, slippage = self._get_dynamic_costs(bar, pip_value)
         if exit_price is None:
-            spread = self.config.spread_pips * pip_value
-            slippage = self.config.slippage_pips * pip_value
             if pos.trade_type == TradeType.BUY:
                 exit_price = bar['close'] - spread / 2 - slippage
             else:
@@ -346,16 +504,15 @@ class BacktestEngine:
         else:
             pnl_pips = (pos.entry_price - exit_price) / pip_value
 
-        # Calculate monetary P&L (assuming standard lot = $10/pip)
-        pip_value_usd = 10.0  # $10 per pip per standard lot
-        pnl = pnl_pips * pip_value_usd * pos.size
+        # Calculate monetary P&L
+        pnl = pnl_pips * self.pip_value_usd * pos.size
 
         # Subtract commission
         commission = self.config.commission_per_lot * pos.size
         pnl -= commission
 
-        # Slippage cost for reporting only (already included in entry/exit prices)
-        slippage_cost = self.config.slippage_pips * pip_value_usd * pos.size
+        # Slippage cost for reporting (use actual dynamic slippage)
+        slippage_cost = (slippage / pip_value) * self.pip_value_usd * pos.size
 
         # Update equity
         self.equity += pnl
@@ -382,17 +539,74 @@ class BacktestEngine:
 
         self.position = None
 
+    def _partial_close(self, bar: pd.Series, bar_idx: int,
+                       pip_value: float, date_str: str, fraction: float):
+        """Close a fraction of the current position (partial take profit)."""
+        pos = self.position
+        close_size = round(pos.size * fraction, 2)
+
+        # If remainder would be too small, close fully
+        remaining = round(pos.size - close_size, 2)
+        if remaining < self.config.min_lot_size:
+            self._close_position(bar, bar_idx, pip_value, 'partial_tp', date_str)
+            return
+
+        # Calculate partial exit price
+        spread, slippage = self._get_dynamic_costs(bar, pip_value)
+        if pos.trade_type == TradeType.BUY:
+            exit_price = bar['close'] - spread / 2 - slippage
+            pnl_pips = (exit_price - pos.entry_price) / pip_value
+        else:
+            exit_price = bar['close'] + spread / 2 + slippage
+            pnl_pips = (pos.entry_price - exit_price) / pip_value
+
+        # Calculate monetary P&L for partial size
+        pnl = pnl_pips * self.pip_value_usd * close_size
+        commission = self.config.commission_per_lot * close_size
+        pnl -= commission
+        slippage_cost = (slippage / pip_value) * self.pip_value_usd * close_size
+
+        # Update equity
+        self.equity += pnl
+        self.daily_pnl[date_str] = self.daily_pnl.get(date_str, 0) + pnl
+
+        # Record partial trade
+        trade = Trade(
+            entry_time=pos.entry_time,
+            exit_time=bar.name,
+            trade_type=pos.trade_type,
+            entry_price=pos.entry_price,
+            exit_price=exit_price,
+            size=close_size,
+            pnl=pnl,
+            pnl_pips=pnl_pips,
+            commission=commission,
+            slippage=slippage_cost,
+            duration_bars=bar_idx - pos.entry_bar,
+            max_favorable=0,
+            max_adverse=0,
+            exit_reason='partial_tp'
+        )
+        self.trades.append(trade)
+
+        # Reduce position size
+        pos.size = remaining
+        pos.partial_tp_taken = True
+
     def _calculate_position_size(self, risk_amount: float, sl_pips: float) -> float:
         """Calculate position size based on risk."""
         if self.config.fixed_lot_size:
             return self.config.fixed_lot_size
 
         # Risk per pip = Risk amount / SL pips
-        # Position size = Risk per pip / ($10 per pip per lot)
-        pip_value_usd = 10.0
-        size = risk_amount / (sl_pips * pip_value_usd)
+        # Position size = Risk per pip / pip_value_usd per lot
+        if sl_pips <= 0 or pd.isna(sl_pips):
+            return self.config.min_lot_size
+        size = risk_amount / (sl_pips * self.pip_value_usd)
 
         # Apply limits
+        if pd.isna(size):
+            return self.config.min_lot_size
         size = max(self.config.min_lot_size, min(self.config.max_lot_size, size))
 
         return round(size, 2)
@@ -405,6 +619,28 @@ class BacktestEngine:
         tr = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
         return tr.rolling(period).mean()
 
+    def _get_dynamic_costs(self, bar, pip_value: float):
+        """Return (spread, slippage) in price units, scaled by volatility."""
+        if not self.config.dynamic_slippage_enabled:
+            return (self.config.spread_pips * pip_value,
+                    self.config.slippage_pips * pip_value)
+
+        atr_now = bar.get('atr', 0)
+        atr_med = bar.get('atr_median', 0)
+        if pd.isna(atr_now) or pd.isna(atr_med) or atr_med <= 0:
+            return (self.config.spread_pips * pip_value,
+                    self.config.slippage_pips * pip_value)
+
+        vol_ratio = np.clip(atr_now / atr_med,
+                            self.config.vol_ratio_floor,
+                            self.config.vol_ratio_cap)
+
+        slip = self.config.slippage_pips * vol_ratio * pip_value
+        spread_mult = np.clip(vol_ratio * self.config.spread_vol_sensitivity,
+                              1.0, self.config.spread_vol_cap)
+        sprd = self.config.spread_pips * spread_mult * pip_value
+        return sprd, slip
+
     def _calculate_results(self, df: pd.DataFrame) -> BacktestResult:
         """Calculate comprehensive backtest results."""
         # Build equity curve
@@ -412,7 +648,7 @@ class BacktestEngine:
         equity_df.set_index('time', inplace=True)
         equity_curve = equity_df['equity']
 
-        # Calculate returns
+        # Calculate returns (keep hourly for drawdown calc)
         returns = equity_curve.pct_change().dropna()
         total_return = self.equity - self.config.initial_capital
         total_return_pct = total_return / self.config.initial_capital * 100
@@ -422,16 +658,20 @@ class BacktestEngine:
         years = days / 365.25
         annualized_return = ((1 + total_return_pct/100) ** (1/years) - 1) * 100 if years > 0 else 0
 
+        # Resample to daily for Sharpe/Sortino (hourly returns + sqrt(252) is wrong)
+        daily_equity = equity_curve.resample('D').last().dropna()
+        daily_returns = daily_equity.pct_change().dropna()
+
         # Sharpe ratio (assuming 0% risk-free rate)
-        if len(returns) > 0 and returns.std() > 0:
-            sharpe = returns.mean() / returns.std() * np.sqrt(252)
+        if len(daily_returns) > 0 and daily_returns.std() > 0:
+            sharpe = daily_returns.mean() / daily_returns.std() * np.sqrt(252)
         else:
             sharpe = 0
 
         # Sortino ratio
-        downside_returns = returns[returns < 0]
+        downside_returns = daily_returns[daily_returns < 0]
         if len(downside_returns) > 0 and downside_returns.std() > 0:
-            sortino = returns.mean() / downside_returns.std() * np.sqrt(252)
+            sortino = daily_returns.mean() / downside_returns.std() * np.sqrt(252)
         else:
             sortino = 0
 

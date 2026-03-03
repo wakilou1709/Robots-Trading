@@ -97,22 +97,40 @@ class CalendarCollector(BaseCollector):
             logger.warning("requests/beautifulsoup4 not installed - calendar disabled")
 
     def _fetch_data(self, **kwargs) -> Dict[str, Any]:
-        """Fetch calendar data from ForexFactory or fallback sources."""
+        """Fetch calendar data from JSON API, ForexFactory, or fallback sources."""
         if not HAS_DEPS:
             return {'error': 'dependencies not installed'}
 
         events = []
         source = 'none'
 
-        # Try ForexFactory first
+        # Try JSON API first (most reliable, no 403 issues)
         try:
-            events = self._scrape_forexfactory()
+            events = self._fetch_json_calendar()
             if events:
-                source = 'forexfactory'
+                source = 'json_api'
         except Exception as e:
-            logger.warning(f"ForexFactory fetch failed: {e}")
+            logger.warning(f"JSON calendar API fetch failed: {e}")
 
-        # Fallback to FXStreet RSS if ForexFactory failed
+        # Fallback to ForexFactory scraping
+        if not events:
+            try:
+                events = self._scrape_forexfactory()
+                if events:
+                    source = 'forexfactory'
+            except Exception as e:
+                logger.warning(f"ForexFactory fetch failed: {e}")
+
+        # Fallback to DailyFX RSS
+        if not events and HAS_FEEDPARSER:
+            try:
+                events = self._fetch_dailyfx_calendar()
+                if events:
+                    source = 'dailyfx'
+            except Exception as e:
+                logger.warning(f"DailyFX fetch failed: {e}")
+
+        # Fallback to FXStreet RSS
         if not events and HAS_FEEDPARSER:
             try:
                 events = self._fetch_fxstreet_calendar()
@@ -138,38 +156,134 @@ class CalendarCollector(BaseCollector):
             'timestamp': datetime.now().isoformat()
         }
 
-    def _scrape_forexfactory(self) -> List[EconomicEvent]:
-        """Scrape ForexFactory calendar."""
+    def _fetch_json_calendar(self) -> List[EconomicEvent]:
+        """Fetch calendar from free JSON API (mirrors ForexFactory data, no 403)."""
         events = []
 
-        try:
-            # Full browser headers to avoid 403
-            headers = {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-                'Accept-Language': 'en-US,en;q=0.9',
-                'Accept-Encoding': 'gzip, deflate, br',
-                'DNT': '1',
-                'Connection': 'keep-alive',
-                'Upgrade-Insecure-Requests': '1',
-                'Sec-Fetch-Dest': 'document',
-                'Sec-Fetch-Mode': 'navigate',
-                'Sec-Fetch-Site': 'none',
-                'Sec-Fetch-User': '?1',
-                'Cache-Control': 'max-age=0'
-            }
+        urls = [
+            'https://nfs.faireconomy.media/ff_calendar_thisweek.json',
+            'https://nfs.faireconomy.media/ff_calendar_nextweek.json',
+        ]
 
-            # Get this week's calendar
-            response = requests.get(
-                f'{self.ff_url}?week=this',
-                headers=headers,
-                timeout=15,
-                allow_redirects=True
-            )
+        for url in urls:
+            try:
+                response = requests.get(url, timeout=10, headers={
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0'
+                })
+                if response.status_code != 200:
+                    continue
 
-            if response.status_code != 200:
-                logger.warning(f"ForexFactory returned {response.status_code}")
+                data = response.json()
+                for item in data:
+                    currency = item.get('country', '').upper()
+                    if currency not in FF_CURRENCIES:
+                        continue
+
+                    title = item.get('title', '')
+                    impact_str = item.get('impact', '').lower()
+
+                    if impact_str == 'high':
+                        impact = EventImpact.HIGH
+                    elif impact_str == 'medium':
+                        impact = EventImpact.MEDIUM
+                    else:
+                        continue  # Skip LOW impact
+
+                    # Parse date: format "2026-02-22T13:30:00-05:00" or similar
+                    date_str = item.get('date', '')
+                    event_dt = None
+                    for fmt in ['%Y-%m-%dT%H:%M:%S%z', '%Y-%m-%dT%H:%M:%S']:
+                        try:
+                            event_dt = datetime.strptime(date_str.strip()[:19], '%Y-%m-%dT%H:%M:%S')
+                            break
+                        except ValueError:
+                            continue
+
+                    if not event_dt:
+                        continue
+
+                    events.append(EconomicEvent(
+                        currency=currency,
+                        event_name=title[:100],
+                        datetime=event_dt,
+                        impact=impact,
+                        forecast=item.get('forecast'),
+                        previous=item.get('previous'),
+                        actual=item.get('actual') if item.get('actual') != '' else None,
+                    ))
+
+            except Exception as e:
+                logger.debug(f"JSON calendar fetch error for {url}: {e}")
+                continue
+
+        if events:
+            logger.info(f"Loaded {len(events)} events from JSON calendar API")
+
+        return events
+
+    def _scrape_forexfactory(self) -> List[EconomicEvent]:
+        """Scrape ForexFactory calendar using session with cookies."""
+        events = []
+
+        # Full browser headers to avoid 403
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+            'Accept-Language': 'en-US,en;q=0.9',
+            'Accept-Encoding': 'gzip, deflate, br',
+            'DNT': '1',
+            'Connection': 'keep-alive',
+            'Upgrade-Insecure-Requests': '1',
+            'Sec-Fetch-Dest': 'document',
+            'Sec-Fetch-Mode': 'navigate',
+            'Sec-Fetch-Site': 'none',
+            'Sec-Fetch-User': '?1',
+            'Cache-Control': 'max-age=0',
+            'Referer': 'https://www.forexfactory.com/',
+        }
+
+        # Use session to establish cookies before scraping
+        session = requests.Session()
+        session.headers.update(headers)
+
+        # Retry with exponential backoff (3 attempts: 2s, 4s, 8s)
+        import time as _time
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                # First request to homepage to establish cookies
+                if attempt == 0:
+                    try:
+                        session.get('https://www.forexfactory.com/', timeout=10)
+                    except Exception:
+                        pass  # Cookie establishment is best-effort
+
+                response = session.get(
+                    f'{self.ff_url}?week=this',
+                    timeout=15,
+                    allow_redirects=True
+                )
+
+                if response.status_code == 200:
+                    break
+                elif response.status_code == 403 and attempt < max_retries - 1:
+                    wait = 2 ** (attempt + 1)
+                    logger.info(f"ForexFactory 403, retrying in {wait}s (attempt {attempt + 1}/{max_retries})")
+                    _time.sleep(wait)
+                    continue
+                else:
+                    logger.warning(f"ForexFactory returned {response.status_code}")
+                    return events
+            except Exception as e:
+                if attempt < max_retries - 1:
+                    wait = 2 ** (attempt + 1)
+                    logger.info(f"ForexFactory request failed: {e}, retrying in {wait}s")
+                    _time.sleep(wait)
+                    continue
+                logger.warning(f"ForexFactory all retries failed: {e}")
                 return events
+
+        try:
 
             soup = BeautifulSoup(response.text, 'html.parser')
 
@@ -322,6 +436,52 @@ class CalendarCollector(BaseCollector):
             value = cell.get_text(strip=True)
             return value if value else None
         return None
+
+    def _fetch_dailyfx_calendar(self) -> List[EconomicEvent]:
+        """Fetch economic events from DailyFX RSS feed."""
+        events = []
+
+        if not HAS_FEEDPARSER:
+            return events
+
+        rss_urls = [
+            'https://www.dailyfx.com/feeds/market-news',
+            'https://www.dailyfx.com/feeds/forex-rates',
+        ]
+
+        for url in rss_urls:
+            try:
+                feed = feedparser.parse(url)
+
+                for entry in feed.entries[:30]:
+                    try:
+                        title = entry.get('title', '')
+                        summary = entry.get('summary', entry.get('description', ''))
+
+                        currency = self._detect_currency_from_text(title + ' ' + summary)
+                        if not currency:
+                            continue
+
+                        impact = self._detect_impact_from_text(title + ' ' + summary)
+
+                        published = entry.get('published', '')
+                        event_dt = self._parse_rss_date(published)
+
+                        if event_dt:
+                            events.append(EconomicEvent(
+                                currency=currency,
+                                event_name=title[:100],
+                                datetime=event_dt,
+                                impact=impact
+                            ))
+                    except Exception:
+                        continue
+
+            except Exception as e:
+                logger.warning(f"DailyFX RSS fetch error: {e}")
+                continue
+
+        return events
 
     def _fetch_fxstreet_calendar(self) -> List[EconomicEvent]:
         """Fetch economic events from FXStreet RSS feed."""

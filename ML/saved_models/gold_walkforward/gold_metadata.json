@@ -1,0 +1,67 @@
+{
+  "selected_features": [
+    "nominal_yield_10y",
+    "ichi_tk_dist",
+    "ichi_kumo_thickness",
+    "dist_to_nearest_below",
+    "dist_to_nearest_round",
+    "dist_to_nearest_above",
+    "between_rounds_position",
+    "ichi_chikou_position",
+    "mtf_alignment_strength",
+    "atr_21",
+    "gold_silver_ratio",
+    "ratio_vs_avg",
+    "dxy_value",
+    "atr_21_percentile",
+    "atr_14",
+    "season_session_quality",
+    "gold_london_session",
+    "ma_spread_50_200",
+    "ema_200_dist",
+    "retail_extreme_long"
+  ],
+  "ensemble_weights": [
+    0.24464576074332176,
+    0.2511033681765389,
+    0.2551451800232288,
+    0.24910569105691058
+  ],
+  "confidence_threshold": 0.58,
+  "meta_threshold": 0.6,
+  "val_accuracies": {
+    "xgboost": 0.5878544317928109,
+    "lightgbm": 0.6033712882339808,
+    "random_forest": 0.613083277517303,
+    "gradient_boosting": 0.5985711096226837
+  },
+  "fold_num": 11,
+  "train_bars": 45000,
+  "has_stacking_meta": true,
+  "has_meta_model": true,
+  "has_regime_model": true,
+  "backtest_config": {
+    "default_sl_atr": 1.25,
+    "default_tp_atr": 2.0,
+    "trailing_activation_atr": 2.0,
+    "trailing_distance_atr": 1.25,
+    "session_end_hour": 21,
+    "allowed_hours": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+    ]
+  },
+  "exported_at": "2026-02-24T00:59:28.554682"
+}

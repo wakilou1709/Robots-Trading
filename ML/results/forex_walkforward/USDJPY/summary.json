@@ -1,0 +1,20 @@
+{
+  "symbol": "USDJPY",
+  "total_trades": 1565,
+  "win_rate": 60.7667731629393,
+  "total_return_pct": 9472.264970883372,
+  "annualized_return": 136.34674468563924,
+  "sharpe_ratio": 4.487518395821214,
+  "sortino_ratio": 6.228774074757684,
+  "max_drawdown": 15.349951278732934,
+  "profit_factor": 2.5490866889994805,
+  "calmar_ratio": 8.882552277188337,
+  "expectancy": 605.2565476602792,
+  "total_commission": 49514.360000000015,
+  "total_slippage": 37560.2802893247,
+  "n_folds": 11,
+  "profitable_folds": 11,
+  "years": 5.30321697467488,
+  "final_capital": 957226.4970883373,
+  "run_date": "2026-03-02T22:28:07.842916"
+}

@@ -76,3 +76,9 @@ nltk>=3.8.0
 
 # LightGBM (faster gradient boosting)
 lightgbm>=4.0.0
+
+# Yahoo Finance (inter-market correlations: DXY, VIX, yields, etc.)
+yfinance>=0.2.0
+
+# Scientific computing (AdvancedRiskManager: VaR, CVaR, tail risk)
+scipy>=1.7.0

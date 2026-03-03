@@ -23,14 +23,19 @@ input double   RiskPercent = 1.0;                     // Risk per trade (%)
 input double   MaxLotSize = 5.0;                      // Maximum lot size
 input double   MinLotSize = 0.1;                      // Minimum lot size
 input int      MaxTradesPerDay = 5;                   // Maximum trades per day
-input int      MinConfidence = 60;                    // Minimum confidence (%)
+input int      MinConfidence = 56;                    // Minimum confidence (%) (backtest-optimized)
 input int      MinQualityScore = 50;                  // Minimum quality score
 
 input group "=== Stop Loss / Take Profit ==="
-input int      StopLossPoints = 500;                  // Stop Loss (points)
-input int      TakeProfitPoints = 1000;               // Take Profit (points)
+input bool     UseDynamicSLTP = true;                 // Use Dynamic ATR-based SL/TP
+input double   FallbackSL_ATR_Mult = 1.25;            // Fallback SL ATR Multiplier (backtest-optimized)
+input double   FallbackTP_ATR_Mult = 2.0;             // Fallback TP ATR Multiplier (backtest-optimized)
+input double   FallbackTrailingATR_Mult = 1.25;       // Fallback Trailing ATR Multiplier (backtest-optimized)
+input int      ATR_Period = 14;                        // ATR Period
+input int      StopLossPoints = 500;                  // Stop Loss (points) - last resort
+input int      TakeProfitPoints = 1000;               // Take Profit (points) - last resort
 input bool     UseTrailingStop = true;                // Use Trailing Stop
-input int      TrailingStopPoints = 300;              // Trailing Stop (points)
+input int      TrailingStopPoints = 300;              // Trailing Stop (points) - last resort
 input int      TrailingStepPoints = 50;               // Trailing Step (points)
 
 input group "=== Session Settings ==="
@@ -59,6 +64,14 @@ datetime lastTradeTime = 0;
 datetime lastLossTime = 0;
 datetime currentDay = 0;
 int socketHandle = INVALID_HANDLE;
+int g_atr_handle = INVALID_HANDLE;
+
+//--- ML-suggested dynamic SL/TP (set per prediction)
+double g_ml_suggested_sl = 0;
+double g_ml_suggested_tp = 0;
+double g_ml_trailing_activation = 0;
+double g_ml_trailing_distance = 0;
+double g_ml_atr_value = 0;
 
 //--- OHLCV buffer for ML
 double openBuffer[];
@@ -84,6 +97,11 @@ int OnInit()
    trade.SetDeviationInPoints(10);
    trade.SetTypeFilling(ORDER_FILLING_IOC);
    trade.SetAsyncMode(false);
+
+   //--- Initialize ATR indicator for fallback
+   g_atr_handle = iATR(_Symbol, PERIOD_H1, ATR_Period);
+   if(g_atr_handle == INVALID_HANDLE)
+      Print("WARNING: Failed to create ATR handle, will use fixed points as fallback");
 
    //--- Allocate buffers (200 bars for features)
    ArraySetAsSeries(openBuffer, true);
@@ -118,7 +136,28 @@ void OnDeinit(const int reason)
       SocketClose(socketHandle);
       socketHandle = INVALID_HANDLE;
    }
+   if(g_atr_handle != INVALID_HANDLE)
+   {
+      IndicatorRelease(g_atr_handle);
+      g_atr_handle = INVALID_HANDLE;
+   }
    Print("IndicesTradingEA deinitialized");
+}
+
+//+------------------------------------------------------------------+
+//| Get local ATR value from indicator                                 |
+//+------------------------------------------------------------------+
+double GetLocalATR()
+{
+   if(g_atr_handle == INVALID_HANDLE)
+      return 0;
+
+   double atr_buf[];
+   ArraySetAsSeries(atr_buf, true);
+   if(CopyBuffer(g_atr_handle, 0, 0, 1, atr_buf) != 1)
+      return 0;
+
+   return atr_buf[0];
 }
 
 //+------------------------------------------------------------------+
@@ -211,36 +250,77 @@ void OnTick()
       return;
    }
 
-   //--- Calculate lot size
-   double lotSize = CalculateLotSize();
+   double lotSize = 0;
+
+   //--- Determine SL/TP distance (3-level fallback)
+   double sl_distance = 0;
+   double tp_distance = 0;
+   double point = symbolInfo.Point();
+   double ask = symbolInfo.Ask();
+   double bid = symbolInfo.Bid();
+   string sltp_source = "fixed_points";
+
+   if(UseDynamicSLTP)
+   {
+      if(g_ml_suggested_sl > 0 && g_ml_suggested_tp > 0)
+      {
+         // Level 1: ML server suggested values (price distance)
+         sl_distance = g_ml_suggested_sl;
+         tp_distance = g_ml_suggested_tp;
+         sltp_source = "ml_server";
+      }
+      else
+      {
+         // Level 2: Local ATR * multipliers
+         double localATR = GetLocalATR();
+         if(localATR > 0)
+         {
+            sl_distance = FallbackSL_ATR_Mult * localATR;
+            tp_distance = FallbackTP_ATR_Mult * localATR;
+            sltp_source = "local_atr";
+         }
+         else
+         {
+            // Level 3: Fixed points (last resort)
+            sl_distance = StopLossPoints * point;
+            tp_distance = TakeProfitPoints * point;
+            sltp_source = "fixed_points";
+         }
+      }
+   }
+   else
+   {
+      sl_distance = StopLossPoints * point;
+      tp_distance = TakeProfitPoints * point;
+   }
+
+   //--- Calculate lot size with dynamic SL distance
+   lotSize = CalculateLotSize(sl_distance);
    if(lotSize < MinLotSize)
    {
-      Print("Lot size too small: ", lotSize);
+      Print("Lot size too small after dynamic SL: ", lotSize);
       return;
    }
 
    //--- Place trade
    bool success = false;
    double sl, tp;
-   double point = symbolInfo.Point();
-   double ask = symbolInfo.Ask();
-   double bid = symbolInfo.Bid();
 
    if(direction == "BULLISH")
    {
-      sl = ask - StopLossPoints * point;
-      tp = ask + TakeProfitPoints * point;
+      sl = ask - sl_distance;
+      tp = ask + tp_distance;
 
       success = trade.Buy(lotSize, _Symbol, ask, sl, tp,
-                          StringFormat("Indices ML Conf:%.1f%% Q:%d", confidence*100, qualityScore));
+                          StringFormat("Indices ML Conf:%.1f%% Q:%d SL:%s", confidence*100, qualityScore, sltp_source));
    }
    else if(direction == "BEARISH")
    {
-      sl = bid + StopLossPoints * point;
-      tp = bid - TakeProfitPoints * point;
+      sl = bid + sl_distance;
+      tp = bid - tp_distance;
 
       success = trade.Sell(lotSize, _Symbol, bid, sl, tp,
-                           StringFormat("Indices ML Conf:%.1f%% Q:%d", confidence*100, qualityScore));
+                           StringFormat("Indices ML Conf:%.1f%% Q:%d SL:%s", confidence*100, qualityScore, sltp_source));
    }
 
    if(success)
@@ -330,7 +410,7 @@ bool HasOpenPosition()
 //+------------------------------------------------------------------+
 //| Calculate lot size based on risk                                   |
 //+------------------------------------------------------------------+
-double CalculateLotSize()
+double CalculateLotSize(double sl_distance = 0)
 {
    double balance = AccountInfoDouble(ACCOUNT_BALANCE);
    double riskAmount = balance * RiskPercent / 100.0;
@@ -342,8 +422,12 @@ double CalculateLotSize()
    if(tickValue == 0 || tickSize == 0)
       return MinLotSize;
 
+   // Use dynamic SL distance (in price) or fallback to fixed points
+   double stopLossInPrice = (sl_distance > 0) ? sl_distance : StopLossPoints * point;
+
    double pointValue = tickValue / tickSize * point;
-   double stopLossValue = StopLossPoints * pointValue;
+   double stopLossInPoints = stopLossInPrice / point;
+   double stopLossValue = stopLossInPoints * pointValue;
 
    if(stopLossValue == 0)
       return MinLotSize;
@@ -595,6 +679,58 @@ bool ParsePrediction(string json, string &direction, double &confidence,
    //--- Parse earnings week
    earningsWeek = StringFind(json, "\"earnings_week\":true") >= 0;
 
+   //--- Parse ATR-based SL/TP suggestions from ML server
+   g_ml_atr_value = 0;
+   g_ml_suggested_sl = 0;
+   g_ml_suggested_tp = 0;
+   g_ml_trailing_activation = 0;
+   g_ml_trailing_distance = 0;
+
+   int atrPos = StringFind(json, "\"atr_value\":");
+   if(atrPos >= 0)
+   {
+      atrPos += 12;
+      int endPos = StringFind(json, ",", atrPos);
+      if(endPos < 0) endPos = StringFind(json, "}", atrPos);
+      g_ml_atr_value = StringToDouble(StringSubstr(json, atrPos, endPos - atrPos));
+   }
+
+   int slPos = StringFind(json, "\"suggested_sl\":");
+   if(slPos >= 0)
+   {
+      slPos += 15;
+      int endPos = StringFind(json, ",", slPos);
+      if(endPos < 0) endPos = StringFind(json, "}", slPos);
+      g_ml_suggested_sl = StringToDouble(StringSubstr(json, slPos, endPos - slPos));
+   }
+
+   int tpPos = StringFind(json, "\"suggested_tp\":");
+   if(tpPos >= 0)
+   {
+      tpPos += 15;
+      int endPos = StringFind(json, ",", tpPos);
+      if(endPos < 0) endPos = StringFind(json, "}", tpPos);
+      g_ml_suggested_tp = StringToDouble(StringSubstr(json, tpPos, endPos - tpPos));
+   }
+
+   int trActPos = StringFind(json, "\"trailing_activation\":");
+   if(trActPos >= 0)
+   {
+      trActPos += 22;
+      int endPos = StringFind(json, ",", trActPos);
+      if(endPos < 0) endPos = StringFind(json, "}", trActPos);
+      g_ml_trailing_activation = StringToDouble(StringSubstr(json, trActPos, endPos - trActPos));
+   }
+
+   int trDistPos = StringFind(json, "\"trailing_distance\":");
+   if(trDistPos >= 0)
+   {
+      trDistPos += 20;
+      int endPos = StringFind(json, ",", trDistPos);
+      if(endPos < 0) endPos = StringFind(json, "}", trDistPos);
+      g_ml_trailing_distance = StringToDouble(StringSubstr(json, trDistPos, endPos - trDistPos));
+   }
+
    return true;
 }
 
@@ -615,14 +751,38 @@ void UpdateTrailingStops()
       double currentSL = positionInfo.StopLoss();
       double openPrice = positionInfo.PriceOpen();
 
+      // Determine trailing distance: ML > local ATR > fixed points
+      double trailDist = 0;
+      double trailStep = TrailingStepPoints * point;
+
+      if(UseDynamicSLTP)
+      {
+         if(g_ml_trailing_distance > 0)
+         {
+            trailDist = g_ml_trailing_distance;
+         }
+         else
+         {
+            double localATR = GetLocalATR();
+            if(localATR > 0)
+               trailDist = FallbackTrailingATR_Mult * localATR;
+            else
+               trailDist = TrailingStopPoints * point;
+         }
+      }
+      else
+      {
+         trailDist = TrailingStopPoints * point;
+      }
+
       if(positionInfo.PositionType() == POSITION_TYPE_BUY)
       {
          double bid = symbolInfo.Bid();
-         double newSL = bid - TrailingStopPoints * point;
+         double newSL = bid - trailDist;
 
-         if(bid - openPrice > TrailingStopPoints * point)
+         if(bid - openPrice > trailDist)
          {
-            if(newSL > currentSL + TrailingStepPoints * point)
+            if(newSL > currentSL + trailStep)
             {
                trade.PositionModify(positionInfo.Ticket(), newSL, positionInfo.TakeProfit());
             }
@@ -631,11 +791,11 @@ void UpdateTrailingStops()
       else if(positionInfo.PositionType() == POSITION_TYPE_SELL)
       {
          double ask = symbolInfo.Ask();
-         double newSL = ask + TrailingStopPoints * point;
+         double newSL = ask + trailDist;
 
-         if(openPrice - ask > TrailingStopPoints * point)
+         if(openPrice - ask > trailDist)
          {
-            if(newSL < currentSL - TrailingStepPoints * point || currentSL == 0)
+            if(newSL < currentSL - trailStep || currentSL == 0)
             {
                trade.PositionModify(positionInfo.Ticket(), newSL, positionInfo.TakeProfit());
             }

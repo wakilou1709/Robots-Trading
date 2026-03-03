@@ -115,9 +115,13 @@ class InterMarketCorrelations:
 
         self._market_data: Dict[str, pd.DataFrame] = {}
         self._last_update: datetime = datetime.min
+        self._data_available = False
 
         if not HAS_YFINANCE:
-            logger.warning("yfinance not installed - using fallback data")
+            logger.warning(
+                "yfinance not installed - correlation features will be neutral (0.0). "
+                "Install with: pip install yfinance"
+            )
 
         logger.info("InterMarketCorrelations initialized")
 
@@ -144,10 +148,13 @@ class InterMarketCorrelations:
                 except Exception as e:
                     logger.debug(f"Failed to fetch {name}: {e}")
                     errors += 1
+            if success > 0:
+                self._data_available = True
         else:
-            # Generate fallback data
-            self._generate_fallback_data()
-            success = len(CORRELATION_SYMBOLS)
+            logger.warning(
+                "yfinance not available - skipping correlation data. "
+                "All correlation features will be neutral (0.0)."
+            )
 
         self._last_update = datetime.now()
 
@@ -222,8 +229,20 @@ class InterMarketCorrelations:
         Get correlation features for ML model.
 
         Returns:
-            Dict with correlation features
+            Dict with correlation features (all 0.0 if no real data available)
         """
+        # Ensure data is fetched
+        self.update_data()
+
+        if not self._data_available:
+            return {
+                'corr_risk_score': 0.0, 'corr_risk_on': 0.0, 'corr_risk_off': 0.0,
+                'corr_dollar_strength': 0.0, 'corr_dollar_up': 0.0, 'corr_dollar_down': 0.0,
+                'corr_yield_slope': 0.0, 'corr_yield_up': 0.0,
+                'corr_alignment': 0.0, 'corr_divergence': 0.0,
+                'corr_bullish': 0.0, 'corr_confidence': 0.0,
+            }
+
         analysis = self.analyze(symbol)
 
         features = {
@@ -457,33 +476,12 @@ class InterMarketCorrelations:
         return bullish, confidence
 
     def _generate_fallback_data(self):
-        """Generate fallback data when API unavailable."""
-        import random
+        """DISABLED: No longer generates random fallback data.
 
-        for name in CORRELATION_SYMBOLS:
-            dates = pd.date_range(end=datetime.now(), periods=self.lookback_days * 2, freq='D')
-
-            if name == 'DXY':
-                base = 104.0
-            elif name == 'VIX':
-                base = 15.0
-            elif name == 'US10Y':
-                base = 4.5
-            elif name == 'SPX':
-                base = 5000.0
-            elif name == 'GOLD':
-                base = 2000.0
-            elif name == 'OIL':
-                base = 75.0
-            else:
-                base = 1.0
-
-            prices = [base + random.uniform(-base * 0.05, base * 0.05) for _ in range(len(dates))]
-
-            self._market_data[name] = pd.DataFrame({
-                'Open': prices,
-                'High': [p * 1.01 for p in prices],
-                'Low': [p * 0.99 for p in prices],
-                'Close': prices,
-                'Volume': [1000000] * len(dates)
-            }, index=dates)
+        Previously generated random.uniform() data which polluted models.
+        Now returns nothing - get_features() returns neutral 0.0 values instead.
+        """
+        logger.warning(
+            "Correlation fallback data generation is disabled. "
+            "Random data was polluting ML models. Install yfinance for real data."
+        )

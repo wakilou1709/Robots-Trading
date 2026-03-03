@@ -1,6 +1,6 @@
 """
 Indices Feature Engine
-Generates ~140 features specific to stock indices trading
+Generates ~190 features specific to stock indices trading
 """
 
 import pandas as pd
@@ -8,6 +8,12 @@ import numpy as np
 from typing import Dict, List, Optional, Tuple
 from datetime import datetime
 import logging
+
+try:
+    import yfinance as yf
+    HAS_YFINANCE = True
+except ImportError:
+    HAS_YFINANCE = False
 
 logger = logging.getLogger(__name__)
 
@@ -26,8 +32,26 @@ class IndicesFeatureEngine:
     - Market regime (15)
     - Inter-market (10)
     - VIX-based (10)
-    Total: ~140 features
+    - Ichimoku (8)
+    - Macro Regime (5)
+    - FOMC Events (5)
+    - Earnings Season (3)
+    Total: ~190 features
     """
+
+    # FOMC meeting dates 2017-2026 (month, day)
+    FOMC_DATES = {
+        2017: [(2,1),(3,15),(5,3),(6,14),(7,26),(9,20),(11,1),(12,13)],
+        2018: [(1,31),(3,21),(5,2),(6,13),(8,1),(9,26),(11,8),(12,19)],
+        2019: [(1,30),(3,20),(5,1),(6,19),(7,31),(9,18),(10,30),(12,11)],
+        2020: [(1,29),(3,3),(3,15),(4,29),(6,10),(7,29),(9,16),(11,5),(12,16)],
+        2021: [(1,27),(3,17),(4,28),(6,16),(7,28),(9,22),(11,3),(12,15)],
+        2022: [(1,26),(3,16),(5,4),(6,15),(7,27),(9,21),(11,2),(12,14)],
+        2023: [(2,1),(3,22),(5,3),(6,14),(7,26),(9,20),(11,1),(12,13)],
+        2024: [(1,31),(3,20),(5,1),(6,12),(7,31),(9,18),(11,7),(12,18)],
+        2025: [(1,29),(3,19),(5,7),(6,18),(7,30),(9,17),(11,5),(12,17)],
+        2026: [(1,28),(3,18),(4,29),(6,17),(7,29),(9,16),(11,4),(12,16)],
+    }
 
     def __init__(self, fred_api_key: Optional[str] = None):
         self.fred_api_key = fred_api_key
@@ -41,13 +65,16 @@ class IndicesFeatureEngine:
             'UK100': [7000, 7200, 7400, 7600, 7800, 8000, 8200, 8400, 8600]
         }
 
-    def generate_all_features(self, df: pd.DataFrame, symbol: str = 'US500') -> Tuple[pd.DataFrame, List[str]]:
+    def generate_all_features(self, df: pd.DataFrame, symbol: str = 'US500',
+                              mode: str = 'inference') -> Tuple[pd.DataFrame, List[str]]:
         """
         Generate all features for indices trading
 
         Args:
             df: DataFrame with OHLCV data (lowercase columns)
             symbol: Index symbol for specific features
+            mode: 'training' to download macro data via yfinance,
+                  'inference' to use zeros as placeholders
 
         Returns:
             Tuple of (DataFrame with features, list of feature names)
@@ -83,6 +110,21 @@ class IndicesFeatureEngine:
 
         # 9. Trend Features (10)
         features = self._add_trend_features(df, features)
+
+        # 10. Macro Features (~12) - VIX, DXY, yields
+        features = self._add_macro_features(df, features, mode=mode)
+
+        # 11. Ichimoku Features (8)
+        features = self._add_ichimoku_features(df, features)
+
+        # 12. Macro Regime Context Features (5)
+        features = self._add_macro_regime_features(df, features)
+
+        # 13. FOMC Event Features (5)
+        features = self._add_fomc_features(df, features)
+
+        # 14. Earnings Season Features (3)
+        features = self._add_earnings_features(df, features)
 
         # Clean up
         features = features.replace([np.inf, -np.inf], np.nan)
@@ -469,10 +511,28 @@ class IndicesFeatureEngine:
 
         return features
 
+    @staticmethod
+    def _generate_dynamic_levels(price_min: float, price_max: float) -> List[float]:
+        """Generate round number levels dynamically based on price range."""
+        if price_max > 10000:
+            step = 500
+        elif price_max > 5000:
+            step = 100
+        elif price_max > 1000:
+            step = 50
+        else:
+            step = 10
+
+        # Extend range by 10% on each side
+        low = int((price_min * 0.9) // step) * step
+        high = int((price_max * 1.1) // step + 1) * step
+        return list(range(low, high + step, step))
+
     def _add_round_number_features(self, df: pd.DataFrame, features: pd.DataFrame, symbol: str) -> pd.DataFrame:
         """Round number/psychological level features"""
 
-        levels = self.round_numbers.get(symbol, self.round_numbers['US500'])
+        # Dynamic levels based on actual price range
+        levels = self._generate_dynamic_levels(df['close'].min(), df['close'].max())
 
         # Distance to nearest round number
         def get_nearest_round(price, levels):
@@ -538,6 +598,335 @@ class IndicesFeatureEngine:
         features['higher_low'] = (df['low'] > df['low'].shift(1)).astype(int)
         features['lower_high'] = (df['high'] < df['high'].shift(1)).astype(int)
 
+        return features
+
+    def _add_ichimoku_features(self, df: pd.DataFrame, features: pd.DataFrame) -> pd.DataFrame:
+        """Ichimoku Cloud features (8 features) — #1 most stable feature set in gold (11/11 folds)."""
+        high = df['high']
+        low = df['low']
+        close = df['close']
+
+        # Tenkan-sen (9-period midpoint)
+        tenkan = (high.rolling(9).max() + low.rolling(9).min()) / 2
+        # Kijun-sen (26-period midpoint)
+        kijun = (high.rolling(26).max() + low.rolling(26).min()) / 2
+
+        # Senkou Span A (midpoint of Tenkan and Kijun, shifted 26 forward)
+        senkou_a = ((tenkan + kijun) / 2).shift(26)
+        # Senkou Span B (52-period midpoint, shifted 26 forward)
+        senkou_b = ((high.rolling(52).max() + low.rolling(52).min()) / 2).shift(26)
+
+        # Chikou Span (close shifted 26 back)
+        chikou = close.shift(-26)
+
+        # 1. Tenkan-Kijun distance (normalized)
+        features['ichi_tk_dist'] = (tenkan - kijun) / (close + 1e-10)
+
+        # 2. TK cross signal
+        tk_above = tenkan > kijun
+        tk_cross_up = tk_above & (~tk_above.shift(1).fillna(False))
+        tk_cross_down = (~tk_above) & tk_above.shift(1).fillna(False)
+        features['ichi_tk_cross'] = tk_cross_up.astype(int) - tk_cross_down.astype(int)
+
+        # 3. Price vs Kumo (cloud)
+        kumo_top = pd.concat([senkou_a, senkou_b], axis=1).max(axis=1)
+        kumo_bottom = pd.concat([senkou_a, senkou_b], axis=1).min(axis=1)
+        above_kumo = (close > kumo_top).astype(int)
+        below_kumo = (close < kumo_bottom).astype(int)
+        features['ichi_price_vs_kumo'] = above_kumo - below_kumo  # +1 above, -1 below, 0 inside
+
+        # 4. Kumo thickness (normalized)
+        features['ichi_kumo_thickness'] = (kumo_top - kumo_bottom) / (close + 1e-10)
+
+        # 5. Chikou position vs price 26 bars ago
+        price_26_ago = close.shift(26)
+        features['ichi_chikou_position'] = np.where(
+            price_26_ago.notna(),
+            np.sign(close - price_26_ago),
+            0
+        ).astype(float)
+
+        # 6. Future Kumo direction (Senkou A vs B, unshifted = future cloud)
+        future_a = (tenkan + kijun) / 2
+        future_b = (high.rolling(52).max() + low.rolling(52).min()) / 2
+        features['ichi_future_kumo'] = np.sign(future_a - future_b).astype(float)
+
+        # 7. Price-Kijun distance (normalized)
+        features['ichi_price_kijun_dist'] = (close - kijun) / (close + 1e-10)
+
+        # 8. Composite signal strength [-1, 1]
+        signal_components = (
+            features['ichi_tk_cross'].fillna(0) * 0.2 +
+            features['ichi_price_vs_kumo'].fillna(0) * 0.3 +
+            features['ichi_chikou_position'].fillna(0) * 0.2 +
+            features['ichi_future_kumo'].fillna(0) * 0.15 +
+            np.sign(features['ichi_tk_dist'].fillna(0)) * 0.15
+        )
+        features['ichi_signal_strength'] = signal_components.clip(-1, 1)
+
+        return features
+
+    def _add_macro_regime_features(self, df: pd.DataFrame, features: pd.DataFrame) -> pd.DataFrame:
+        """Macro regime context features (5 features) derived from existing macro columns."""
+        # VIX regime numeric: 0=complacent, 1=normal, 2=fear, 3=panic
+        if 'vix_level' in features.columns:
+            vix = features['vix_level']
+            vix_regime = pd.Series(1, index=df.index, dtype=int)  # default normal
+            vix_regime = vix_regime.where(vix >= 15, 0)   # complacent
+            vix_regime = np.where(vix >= 25, 2, vix_regime)  # fear
+            vix_regime = np.where(vix >= 35, 3, vix_regime)  # panic
+            features['vix_regime_numeric'] = vix_regime
+        else:
+            features['vix_regime_numeric'] = 1
+
+        # VIX z-score vs SMA20
+        if 'vix_level' in features.columns and 'vix_sma_20' in features.columns:
+            vix = features['vix_level']
+            vix_sma = features['vix_sma_20']
+            vix_std = vix.rolling(20).std()
+            features['vix_z_score'] = (vix - vix_sma) / (vix_std + 1e-10)
+            features['vix_z_score'] = features['vix_z_score'].clip(-4, 4)
+        else:
+            features['vix_z_score'] = 0.0
+
+        # Yield curve inverted (10Y - 2Y < 0)
+        if 'yield_curve_spread' in features.columns:
+            features['yield_curve_inverted'] = (features['yield_curve_spread'] < 0).astype(int)
+        elif 'yield_10y' in features.columns and 'yield_2y' in features.columns:
+            features['yield_curve_inverted'] = (features['yield_10y'] - features['yield_2y'] < 0).astype(int)
+        else:
+            features['yield_curve_inverted'] = 0
+
+        # DXY rising (5d change > 0)
+        if 'dxy_change_5d' in features.columns:
+            features['dxy_rising'] = (features['dxy_change_5d'] > 0).astype(int)
+        else:
+            features['dxy_rising'] = 0
+
+        # Risk-on composite [0, 1] = (VIX low + curve positive + DXY stable) / 3
+        vix_low = 1.0 - features.get('vix_above_20', pd.Series(0, index=df.index)).astype(float)
+        curve_positive = 1.0 - features['yield_curve_inverted'].astype(float)
+        dxy_stable = 1.0 - features['dxy_rising'].astype(float)
+        features['risk_on_composite'] = (vix_low + curve_positive + dxy_stable) / 3.0
+
+        return features
+
+    def _add_fomc_features(self, df: pd.DataFrame, features: pd.DataFrame) -> pd.DataFrame:
+        """FOMC event features (5 features) using vectorized two-pointer approach."""
+        if not isinstance(df.index, pd.DatetimeIndex):
+            for col in ['fomc_days_until', 'fomc_day', 'fomc_week', 'fomc_blackout', 'fomc_post_drift']:
+                features[col] = 0.0
+            return features
+
+        # Build sorted list of all FOMC dates in the data range
+        min_year = df.index[0].year
+        max_year = df.index[-1].year
+        all_fomc = []
+        for year in range(min_year - 1, max_year + 2):
+            dates = self.FOMC_DATES.get(year, [])
+            for m, d in dates:
+                try:
+                    all_fomc.append(pd.Timestamp(year, m, d))
+                except ValueError:
+                    continue
+        all_fomc = sorted(all_fomc)
+
+        if not all_fomc:
+            for col in ['fomc_days_until', 'fomc_day', 'fomc_week', 'fomc_blackout', 'fomc_post_drift']:
+                features[col] = 0.0
+            return features
+
+        # Vectorized: compute days to next FOMC and days since last FOMC
+        dates = df.index.normalize()
+        days_until = np.full(len(dates), 45.0)
+        days_since = np.full(len(dates), 45.0)
+
+        fomc_idx = 0
+        for i, dt in enumerate(dates):
+            # Advance pointer to next FOMC >= dt
+            while fomc_idx < len(all_fomc) and all_fomc[fomc_idx] < dt:
+                fomc_idx += 1
+
+            # Days until next FOMC
+            if fomc_idx < len(all_fomc):
+                days_until[i] = (all_fomc[fomc_idx] - dt).days
+            # Days since last FOMC
+            if fomc_idx > 0:
+                days_since[i] = (dt - all_fomc[fomc_idx - 1]).days
+
+            # Reset pointer for next iteration (dates are sorted)
+            # Keep fomc_idx as-is since dates are monotonic
+
+        # Normalize days_until to [0, 1] with clip at 45
+        features['fomc_days_until'] = 1.0 - np.clip(days_until, 0, 45) / 45.0
+        features['fomc_day'] = (days_until == 0).astype(int)
+        features['fomc_week'] = (days_until <= 7).astype(int)
+        features['fomc_blackout'] = (days_until <= 10).astype(int)
+        features['fomc_post_drift'] = ((days_since >= 1) & (days_since <= 3)).astype(int)
+
+        return features
+
+    def _add_earnings_features(self, df: pd.DataFrame, features: pd.DataFrame) -> pd.DataFrame:
+        """Earnings season features (3 features) based on calendar dates."""
+        if not isinstance(df.index, pd.DatetimeIndex):
+            features['in_earnings_season'] = 0
+            features['earnings_season_day'] = 0.0
+            features['pre_earnings_season'] = 0
+            return features
+
+        month = df.index.month
+        day = df.index.day
+
+        # Earnings seasons: Jan15-Feb15, Apr15-May15, Jul15-Aug15, Oct15-Nov15
+        in_q4 = ((month == 1) & (day >= 15)) | ((month == 2) & (day <= 15))
+        in_q1 = ((month == 4) & (day >= 15)) | ((month == 5) & (day <= 15))
+        in_q2 = ((month == 7) & (day >= 15)) | ((month == 8) & (day <= 15))
+        in_q3 = ((month == 10) & (day >= 15)) | ((month == 11) & (day <= 15))
+        features['in_earnings_season'] = (in_q4 | in_q1 | in_q2 | in_q3).astype(int)
+
+        # Position within the season [0, 1]: 0 = start, 1 = end (each season ~31 days)
+        def season_day(m, d, start_m, start_d):
+            """Days since season start."""
+            if m == start_m:
+                return d - start_d
+            else:
+                # Next month
+                if start_m in (1, 3, 5, 7, 8, 10):
+                    days_in_start = 31
+                elif start_m == 2:
+                    days_in_start = 28
+                else:
+                    days_in_start = 30
+                return (days_in_start - start_d) + d
+
+        season_pos = np.zeros(len(df))
+        for i in range(len(df)):
+            m, d = month[i], day[i]
+            if (m == 1 and d >= 15) or (m == 2 and d <= 15):
+                season_pos[i] = season_day(m, d, 1, 15) / 31.0
+            elif (m == 4 and d >= 15) or (m == 5 and d <= 15):
+                season_pos[i] = season_day(m, d, 4, 15) / 31.0
+            elif (m == 7 and d >= 15) or (m == 8 and d <= 15):
+                season_pos[i] = season_day(m, d, 7, 15) / 31.0
+            elif (m == 10 and d >= 15) or (m == 11 and d <= 15):
+                season_pos[i] = season_day(m, d, 10, 15) / 31.0
+        features['earnings_season_day'] = np.clip(season_pos, 0, 1)
+
+        # Pre-earnings: 7 days before each season start (8th-14th of Jan/Apr/Jul/Oct)
+        pre_q4 = (month == 1) & (day >= 8) & (day < 15)
+        pre_q1 = (month == 4) & (day >= 8) & (day < 15)
+        pre_q2 = (month == 7) & (day >= 8) & (day < 15)
+        pre_q3 = (month == 10) & (day >= 8) & (day < 15)
+        features['pre_earnings_season'] = (pre_q4 | pre_q1 | pre_q2 | pre_q3).astype(int)
+
+        return features
+
+    def _add_macro_features(self, df: pd.DataFrame, features: pd.DataFrame,
+                            mode: str = 'inference') -> pd.DataFrame:
+        """
+        Add macro features: VIX, DXY, 10Y/2Y yields.
+
+        In training mode: download daily data via yfinance, merge to hourly via date ffill.
+        In inference mode: zeros as placeholders (live system would feed these separately).
+        """
+        macro_cols = [
+            'vix_level', 'vix_sma_20', 'vix_percentile', 'vix_above_20', 'vix_above_30',
+            'dxy_value', 'dxy_sma_20', 'dxy_change_5d',
+            'yield_10y', 'yield_2y', 'yield_curve_spread', 'spx_vix_ratio',
+        ]
+
+        if mode != 'training' or not HAS_YFINANCE:
+            if mode == 'training' and not HAS_YFINANCE:
+                logger.warning("yfinance not installed — macro features will be zeros. "
+                               "Install with: pip install yfinance")
+            for col in macro_cols:
+                features[col] = 0.0
+            return features
+
+        # Determine date range from df index
+        if isinstance(df.index, pd.DatetimeIndex):
+            start_date = df.index[0].strftime('%Y-%m-%d')
+            end_date = df.index[-1].strftime('%Y-%m-%d')
+        else:
+            for col in macro_cols:
+                features[col] = 0.0
+            return features
+
+        logger.info(f"Downloading macro data via yfinance ({start_date} to {end_date})...")
+
+        tickers = {
+            'vix': '^VIX',
+            'dxy': 'DX-Y.NYB',
+            'tnx': '^TNX',   # 10Y yield
+            'irx': '^IRX',   # 13-week T-bill (proxy for 2Y)
+        }
+
+        macro_data = {}
+        for name, ticker in tickers.items():
+            try:
+                data = yf.download(ticker, start=start_date, end=end_date,
+                                   progress=False, auto_adjust=True)
+                if data is not None and len(data) > 0:
+                    # Handle MultiIndex columns from yfinance
+                    if isinstance(data.columns, pd.MultiIndex):
+                        data.columns = data.columns.get_level_values(0)
+                    macro_data[name] = data['Close']
+                    logger.info(f"  {name} ({ticker}): {len(data)} daily bars")
+                else:
+                    logger.warning(f"  {name} ({ticker}): no data returned")
+            except Exception as e:
+                logger.warning(f"  {name} ({ticker}): download failed — {e}")
+
+        # Build daily macro DataFrame
+        daily = pd.DataFrame(index=pd.DatetimeIndex([]))
+
+        if 'vix' in macro_data:
+            vix = macro_data['vix']
+            daily['vix_level'] = vix
+            daily['vix_sma_20'] = vix.rolling(20).mean()
+            daily['vix_percentile'] = vix.rolling(252).rank(pct=True)
+            daily['vix_above_20'] = (vix > 20).astype(int)
+            daily['vix_above_30'] = (vix > 30).astype(int)
+
+        if 'dxy' in macro_data:
+            dxy = macro_data['dxy']
+            daily['dxy_value'] = dxy
+            daily['dxy_sma_20'] = dxy.rolling(20).mean()
+            daily['dxy_change_5d'] = dxy.pct_change(5)
+
+        if 'tnx' in macro_data:
+            daily['yield_10y'] = macro_data['tnx']
+
+        if 'irx' in macro_data:
+            daily['yield_2y'] = macro_data['irx']
+
+        if 'yield_10y' in daily.columns and 'yield_2y' in daily.columns:
+            daily['yield_curve_spread'] = daily['yield_10y'] - daily['yield_2y']
+
+        # SPX/VIX ratio
+        if 'vix_level' in daily.columns:
+            # Use the close price from df resampled to daily
+            daily_close = df['close'].resample('D').last().dropna()
+            daily_close = daily_close.reindex(daily.index, method='ffill')
+            daily['spx_vix_ratio'] = daily_close / (daily['vix_level'] + 1e-10)
+
+        # Merge daily → hourly via date-based forward fill
+        if len(daily) > 0:
+            # Create a date column on the hourly index for merging
+            df_dates = df.index.normalize()
+            daily_reindexed = daily.reindex(df_dates, method='ffill')
+            daily_reindexed.index = df.index  # Restore hourly index
+
+            for col in macro_cols:
+                if col in daily_reindexed.columns:
+                    features[col] = daily_reindexed[col].values
+                else:
+                    features[col] = 0.0
+        else:
+            for col in macro_cols:
+                features[col] = 0.0
+
+        logger.info(f"  Macro features added: {sum(1 for c in macro_cols if c in features.columns and (features[c] != 0).any())}/{len(macro_cols)} non-zero")
         return features
 
     def add_higher_timeframe_features(self, df: pd.DataFrame, df_h4: pd.DataFrame, df_d1: pd.DataFrame) -> pd.DataFrame:

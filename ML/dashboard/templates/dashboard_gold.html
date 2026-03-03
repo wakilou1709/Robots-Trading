@@ -80,13 +80,9 @@
             gap: 0.5rem;
         }
 
-        .card-header i {
-            color: var(--gold-primary);
-        }
+        .card-header i { color: var(--gold-primary); }
 
-        .card-body {
-            padding: 1.25rem;
-        }
+        .card-body { padding: 1.25rem; }
 
         .price-display {
             text-align: center;
@@ -141,33 +137,6 @@
             margin-top: 0.25rem;
         }
 
-        .symbol-tabs {
-            display: flex;
-            gap: 0.5rem;
-            margin-bottom: 1rem;
-            flex-wrap: wrap;
-        }
-
-        .symbol-tab {
-            padding: 0.5rem 1rem;
-            background: var(--bg-tertiary);
-            border: 1px solid var(--border-color);
-            border-radius: 0.375rem;
-            color: var(--text-secondary);
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .symbol-tab:hover {
-            border-color: var(--gold-secondary);
-        }
-
-        .symbol-tab.active {
-            background: var(--gold-primary);
-            color: var(--bg-primary);
-            border-color: var(--gold-primary);
-        }
-
         .session-indicator {
             display: inline-flex;
             align-items: center;
@@ -208,6 +177,11 @@
             border: 1px solid var(--border-color);
         }
 
+        .prediction-notrade {
+            background: linear-gradient(135deg, rgba(160, 160, 160, 0.2), rgba(160, 160, 160, 0.05));
+            border: 1px solid var(--text-secondary);
+        }
+
         .trade-list {
             max-height: 300px;
             overflow-y: auto;
@@ -221,9 +195,7 @@
             border-bottom: 1px solid var(--border-color);
         }
 
-        .trade-item:last-child {
-            border-bottom: none;
-        }
+        .trade-item:last-child { border-bottom: none; }
 
         .btn-gold {
             background: linear-gradient(135deg, var(--gold-primary), var(--gold-dark));
@@ -257,6 +229,11 @@
             text-align: center;
         }
 
+        .session-card.active-session {
+            border: 1px solid var(--accent-green);
+            background: rgba(34, 197, 94, 0.1);
+        }
+
         .session-name {
             font-size: 0.75rem;
             color: var(--text-secondary);
@@ -288,6 +265,42 @@
             color: var(--gold-primary);
             background: rgba(255, 215, 0, 0.15);
         }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .status-dot.online { background: var(--accent-green); }
+        .status-dot.offline { background: var(--accent-red); }
+
+        .signal-log {
+            max-height: 200px;
+            overflow-y: auto;
+            font-size: 0.8rem;
+        }
+
+        .signal-log-item {
+            padding: 0.4rem 0.6rem;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .no-data-msg {
+            text-align: center;
+            color: var(--text-secondary);
+            padding: 2rem;
+        }
+
+        .no-data-msg i {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+            display: block;
+        }
     </style>
 </head>
 <body>
@@ -296,9 +309,12 @@
             <div class="header-title">
                 <div class="gold-icon"><i class="fas fa-coins"></i></div>
                 Gold Trading System
+                <span class="ms-3" style="font-size: 0.8rem;">
+                    <span class="status-dot" id="serverStatus"></span>
+                    <span id="serverStatusText" class="text-secondary">---</span>
+                </span>
             </div>
             <div class="d-flex align-items-center gap-3">
-                <!-- Navigation -->
                 <a href="/unified" class="nav-link-custom">
                     <i class="fas fa-satellite-dish me-1"></i> Command
                 </a>
@@ -317,55 +333,34 @@
                 <a href="/indices" class="nav-link-custom">
                     <i class="fas fa-chart-bar me-1"></i> Indices
                 </a>
-                <div class="session-indicator session-active" id="sessionIndicator">
-                    <i class="fas fa-clock"></i>
-                    <span id="sessionName">London Session</span>
-                </div>
                 <span class="text-secondary" id="currentTime"></span>
             </div>
         </div>
     </header>
 
     <div class="main-container">
-        <!-- Symbol Tabs -->
-        <div class="symbol-tabs">
-            <div class="symbol-tab active" data-symbol="XAUUSD">XAUUSD</div>
-            <div class="symbol-tab" data-symbol="XAUEUR">XAUEUR</div>
-            <div class="symbol-tab" data-symbol="XAUGBP">XAUGBP</div>
-            <div class="symbol-tab" data-symbol="XAUAUD">XAUAUD</div>
-            <div class="symbol-tab" data-symbol="XAUCHF">XAUCHF</div>
-        </div>
-
         <div class="row">
-            <!-- Price Display -->
+            <!-- Left Column: Price + Sessions -->
             <div class="col-lg-4">
                 <div class="card">
                     <div class="card-header">
-                        <i class="fas fa-chart-line"></i> Prix en Direct
+                        <i class="fas fa-chart-line"></i> Prix XAUUSD
                     </div>
                     <div class="card-body">
                         <div class="price-display">
                             <div class="price-label">XAUUSD</div>
-                            <div class="price-value" id="currentPrice">2,045.50</div>
-                            <div class="price-change text-profit" id="priceChange">+12.30 (+0.60%)</div>
+                            <div class="price-value" id="currentPrice">---</div>
+                            <div class="price-change" id="priceChange">En attente de donnees...</div>
                         </div>
 
                         <div class="stats-grid">
                             <div class="stat-card">
-                                <div class="stat-label">High</div>
-                                <div class="stat-value text-profit" id="dayHigh">2,052.80</div>
-                            </div>
-                            <div class="stat-card">
-                                <div class="stat-label">Low</div>
-                                <div class="stat-value text-loss" id="dayLow">2,038.40</div>
-                            </div>
-                            <div class="stat-card">
                                 <div class="stat-label">Spread</div>
-                                <div class="stat-value" id="spread">0.30</div>
+                                <div class="stat-value" id="spread">---</div>
                             </div>
                             <div class="stat-card">
-                                <div class="stat-label">ATR</div>
-                                <div class="stat-value" id="atr">18.5</div>
+                                <div class="stat-label">Floating P&L</div>
+                                <div class="stat-value" id="floatingPnl">---</div>
                             </div>
                         </div>
                     </div>
@@ -397,32 +392,52 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- Controls -->
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-cogs"></i> Controles
+                    </div>
+                    <div class="card-body">
+                        <div class="d-grid gap-2">
+                            <button class="btn-gold" id="btnToggleTrading" onclick="toggleTrading()">
+                                <i class="fas fa-play"></i> <span id="tradingBtnText">Trading Actif</span>
+                            </button>
+                            <button class="btn btn-outline-danger" onclick="closeAllPositions()">
+                                <i class="fas fa-times"></i> Fermer Toutes Positions
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <!-- Prediction & Stats -->
+            <!-- Center Column: Prediction + Stats -->
             <div class="col-lg-4">
                 <div class="card">
                     <div class="card-header">
-                        <i class="fas fa-brain"></i> Prediction IA
+                        <i class="fas fa-brain"></i> Prediction IA (Walk-Forward)
                     </div>
                     <div class="card-body">
-                        <div class="prediction-box prediction-bullish" id="predictionBox">
-                            <div style="font-size: 3rem; margin-bottom: 0.5rem;">
-                                <i class="fas fa-arrow-up"></i>
+                        <div class="prediction-box prediction-neutral" id="predictionBox">
+                            <div style="font-size: 3rem; margin-bottom: 0.5rem;" id="predictionIcon">
+                                <i class="fas fa-hourglass-half"></i>
                             </div>
-                            <div style="font-size: 1.5rem; font-weight: 700;" id="predictionDirection">BULLISH</div>
-                            <div style="font-size: 2rem; color: var(--gold-primary);" id="predictionConfidence">72%</div>
+                            <div style="font-size: 1.5rem; font-weight: 700;" id="predictionDirection">EN ATTENTE</div>
+                            <div style="font-size: 2rem; color: var(--gold-primary);" id="predictionConfidence">---%</div>
                             <div class="text-secondary">Confiance</div>
+                            <div class="mt-2" id="noTradeReasons" style="display: none;">
+                                <small class="text-secondary" id="noTradeText"></small>
+                            </div>
                         </div>
 
                         <div class="stats-grid mt-3">
                             <div class="stat-card">
                                 <div class="stat-label">Qualite</div>
-                                <div class="stat-value" id="qualityScore">78</div>
+                                <div class="stat-value" id="qualityScore">---</div>
                             </div>
                             <div class="stat-card">
                                 <div class="stat-label">Regime</div>
-                                <div class="stat-value" id="marketRegime">TREND</div>
+                                <div class="stat-value" id="marketRegime">---</div>
                             </div>
                         </div>
                     </div>
@@ -437,35 +452,51 @@
                         <div class="stats-grid">
                             <div class="stat-card">
                                 <div class="stat-label">Balance</div>
-                                <div class="stat-value" id="balance">$10,000</div>
+                                <div class="stat-value" id="balance">---</div>
                             </div>
                             <div class="stat-card">
                                 <div class="stat-label">P&L Jour</div>
-                                <div class="stat-value text-profit" id="dailyPnl">+$250</div>
+                                <div class="stat-value" id="dailyPnl">---</div>
                             </div>
                             <div class="stat-card">
                                 <div class="stat-label">Trades</div>
-                                <div class="stat-value" id="tradesCount">5</div>
+                                <div class="stat-value" id="tradesCount">0</div>
                             </div>
                             <div class="stat-card">
                                 <div class="stat-label">Win Rate</div>
-                                <div class="stat-value" id="winRate">80%</div>
+                                <div class="stat-value" id="winRate">---</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Signal History -->
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-signal"></i> Historique Signaux
+                    </div>
+                    <div class="card-body">
+                        <div class="signal-log" id="signalLog">
+                            <div class="no-data-msg">
+                                <i class="fas fa-clock"></i>
+                                <div>En attente de signaux...</div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Trades & Controls -->
+            <!-- Right Column: Positions + History -->
             <div class="col-lg-4">
                 <div class="card">
                     <div class="card-header">
-                        <i class="fas fa-list"></i> Positions Ouvertes
+                        <i class="fas fa-list"></i> Positions Ouvertes Gold
+                        <span class="ms-auto badge bg-secondary" id="positionCount">0</span>
                     </div>
                     <div class="card-body">
                         <div class="trade-list" id="openPositions">
-                            <div class="text-center text-secondary py-4">
-                                <i class="fas fa-inbox fa-2x mb-2"></i>
+                            <div class="no-data-msg">
+                                <i class="fas fa-inbox"></i>
                                 <div>Aucune position ouverte</div>
                             </div>
                         </div>
@@ -474,127 +505,474 @@
 
                 <div class="card">
                     <div class="card-header">
-                        <i class="fas fa-history"></i> Historique
+                        <i class="fas fa-history"></i> Historique Trades Gold
                     </div>
                     <div class="card-body">
                         <div class="trade-list" id="tradeHistory">
-                            <div class="trade-item">
-                                <div>
-                                    <span class="text-profit">BUY</span> XAUUSD
-                                    <div class="text-secondary" style="font-size: 0.75rem;">14:32</div>
-                                </div>
-                                <div class="text-profit">+$45.00</div>
+                            <div class="no-data-msg">
+                                <i class="fas fa-inbox"></i>
+                                <div>Aucun trade aujourd'hui</div>
                             </div>
-                            <div class="trade-item">
-                                <div>
-                                    <span class="text-loss">SELL</span> XAUUSD
-                                    <div class="text-secondary" style="font-size: 0.75rem;">11:15</div>
-                                </div>
-                                <div class="text-profit">+$32.50</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-header">
-                        <i class="fas fa-cogs"></i> Controles
-                    </div>
-                    <div class="card-body">
-                        <div class="d-grid gap-2">
-                            <button class="btn-gold" onclick="toggleTrading()">
-                                <i class="fas fa-play"></i> Demarrer Trading
-                            </button>
-                            <button class="btn btn-outline-danger" onclick="closeAllPositions()">
-                                <i class="fas fa-times"></i> Fermer Toutes Positions
-                            </button>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Chart -->
+        <!-- Performance Chart -->
         <div class="card">
             <div class="card-header">
-                <i class="fas fa-chart-area"></i> Performance
+                <i class="fas fa-chart-area"></i> Courbe de Performance
             </div>
             <div class="card-body">
-                <canvas id="performanceChart" height="100"></canvas>
+                <canvas id="performanceChart" height="80"></canvas>
             </div>
         </div>
     </div>
 
     <script>
-        // Time update
+        // ==========================================
+        // State
+        // ==========================================
+        let goldSignals = [];
+        let equityHistory = [];
+        let tradingEnabled = true;
+        let performanceChart = null;
+
+        // ==========================================
+        // Time & Session Updates
+        // ==========================================
         function updateTime() {
             document.getElementById('currentTime').textContent = new Date().toLocaleTimeString('fr-FR');
+            updateSessions();
         }
         setInterval(updateTime, 1000);
         updateTime();
 
-        // Symbol tabs
-        document.querySelectorAll('.symbol-tab').forEach(tab => {
-            tab.addEventListener('click', () => {
-                document.querySelectorAll('.symbol-tab').forEach(t => t.classList.remove('active'));
-                tab.classList.add('active');
-                // TODO: Load symbol data
-            });
-        });
+        function updateSessions() {
+            const now = new Date();
+            const h = now.getUTCHours();
 
-        // Chart
-        const ctx = document.getElementById('performanceChart').getContext('2d');
-        new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: Array.from({length: 24}, (_, i) => i + ':00'),
-                datasets: [{
-                    label: 'P&L Cumule',
-                    data: [0, 20, 35, 50, 45, 80, 95, 120, 110, 150, 175, 200, 185, 210, 230, 250, 240, 270, 290, 310, 300, 330, 350, 380],
-                    borderColor: '#ffd700',
-                    backgroundColor: 'rgba(255, 215, 0, 0.1)',
-                    fill: true,
-                    tension: 0.4
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { labels: { color: '#a0a0a0' } } },
-                scales: {
-                    x: { grid: { color: '#3d3d3d' }, ticks: { color: '#a0a0a0' } },
-                    y: { grid: { color: '#3d3d3d' }, ticks: { color: '#a0a0a0' } }
-                }
-            }
-        });
+            // Asia: 00:00-09:00 UTC
+            const asia = h >= 0 && h < 9;
+            // London: 07:00-16:00 UTC
+            const london = h >= 7 && h < 16;
+            // NY: 13:00-22:00 UTC
+            const ny = h >= 13 && h < 22;
+            // London Fix: 10:30 and 15:00 UTC
+            const fix = (h === 10 && now.getUTCMinutes() >= 30) || h === 15;
 
-        // Socket connection
-        const socket = io();
+            setSessionActive('sessionAsia', asia);
+            setSessionActive('sessionLondon', london);
+            setSessionActive('sessionNY', ny);
+            setSessionActive('sessionLondonFix', fix);
+        }
 
-        socket.on('gold_state', (data) => {
-            updateGoldDashboard(data);
-        });
-
-        function updateGoldDashboard(data) {
-            if (data.price) {
-                document.getElementById('currentPrice').textContent = data.price.toLocaleString();
-            }
-            if (data.prediction) {
-                const box = document.getElementById('predictionBox');
-                box.className = 'prediction-box prediction-' + data.prediction.direction.toLowerCase();
-                document.getElementById('predictionDirection').textContent = data.prediction.direction;
-                document.getElementById('predictionConfidence').textContent = (data.prediction.confidence * 100).toFixed(0) + '%';
+        function setSessionActive(id, active) {
+            const el = document.getElementById(id);
+            if (active) {
+                el.classList.add('active-session');
+            } else {
+                el.classList.remove('active-session');
             }
         }
 
+        // ==========================================
+        // Performance Chart
+        // ==========================================
+        function initChart() {
+            const ctx = document.getElementById('performanceChart').getContext('2d');
+            performanceChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'P&L Cumule ($)',
+                        data: [],
+                        borderColor: '#ffd700',
+                        backgroundColor: 'rgba(255, 215, 0, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        pointRadius: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: '#a0a0a0' } } },
+                    scales: {
+                        x: { grid: { color: '#3d3d3d' }, ticks: { color: '#a0a0a0' } },
+                        y: { grid: { color: '#3d3d3d' }, ticks: { color: '#a0a0a0' } }
+                    }
+                }
+            });
+        }
+        initChart();
+
+        function updateChart(profit) {
+            const now = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+            equityHistory.push({ time: now, value: profit });
+            // Keep last 100 points
+            if (equityHistory.length > 100) equityHistory.shift();
+
+            performanceChart.data.labels = equityHistory.map(e => e.time);
+            performanceChart.data.datasets[0].data = equityHistory.map(e => e.value);
+            performanceChart.update('none');
+        }
+
+        // ==========================================
+        // Socket Connection
+        // ==========================================
+        const socket = io();
+
+        socket.on('connect', () => {
+            document.getElementById('serverStatus').className = 'status-dot online';
+            document.getElementById('serverStatusText').textContent = 'Dashboard connecte';
+        });
+
+        socket.on('disconnect', () => {
+            document.getElementById('serverStatus').className = 'status-dot offline';
+            document.getElementById('serverStatusText').textContent = 'Deconnecte';
+        });
+
+        // Main state update from MT5 bridge
+        socket.on('state_update', (data) => {
+            updateFromState(data);
+        });
+
+        // Gold-specific prediction updates
+        socket.on('gold_prediction', (data) => {
+            updatePrediction(data);
+        });
+
+        // ML update (from ML server push)
+        socket.on('ml_update', (data) => {
+            if (data.prediction) {
+                updatePrediction(data.prediction);
+            }
+        });
+
+        // Signal update
+        socket.on('signal_update', (data) => {
+            if (data.symbol === 'XAUUSD' || data.symbol === 'GOLD') {
+                updatePrediction(data);
+            }
+        });
+
+        // Notifications
+        socket.on('notification', (notif) => {
+            console.log('Notification:', notif);
+        });
+
+        // Also poll /api/gold/state for gold-specific data
+        setInterval(fetchGoldState, 5000);
+
+        function fetchGoldState() {
+            fetch('/api/gold/state')
+                .then(r => r.json())
+                .then(data => {
+                    if (data.last_prediction) {
+                        updatePrediction(data.last_prediction);
+                    }
+                    if (data.signals && data.signals.length > 0) {
+                        updateSignalLog(data.signals);
+                    }
+                })
+                .catch(() => {}); // silently ignore if endpoint not ready
+        }
+
+        // ==========================================
+        // Update Functions
+        // ==========================================
+        function updateFromState(state) {
+            // Balance
+            if (state.current_balance !== undefined) {
+                document.getElementById('balance').textContent = '$' + formatNumber(state.current_balance);
+            }
+
+            // Daily P&L
+            if (state.daily_profit !== undefined) {
+                const pnl = state.daily_profit;
+                const pnlEl = document.getElementById('dailyPnl');
+                pnlEl.textContent = (pnl >= 0 ? '+$' : '-$') + formatNumber(Math.abs(pnl));
+                pnlEl.className = 'stat-value ' + (pnl >= 0 ? 'text-profit' : 'text-loss');
+                updateChart(pnl);
+            }
+
+            // Trades count
+            if (state.trades_today !== undefined) {
+                document.getElementById('tradesCount').textContent = state.trades_today;
+            }
+
+            // Win rate
+            if (state.win_rate_today !== undefined) {
+                document.getElementById('winRate').textContent = state.win_rate_today.toFixed(0) + '%';
+            }
+
+            // Trading enabled
+            if (state.trading_enabled !== undefined) {
+                tradingEnabled = state.trading_enabled;
+                updateTradingButton();
+            }
+
+            // ML Server status
+            if (state.ml_server_status) {
+                const isConnected = state.ml_server_status.includes('onnect');
+                document.getElementById('serverStatus').className = 'status-dot ' + (isConnected ? 'online' : 'offline');
+                document.getElementById('serverStatusText').textContent = 'ML: ' + state.ml_server_status;
+            }
+
+            // Filter gold positions from all positions
+            if (state.open_positions) {
+                const goldPositions = state.open_positions.filter(p =>
+                    p.symbol && (p.symbol.includes('XAU') || p.symbol.includes('GOLD'))
+                );
+                updateOpenPositions(goldPositions);
+
+                // Update price from latest position
+                if (goldPositions.length > 0) {
+                    const lastPos = goldPositions[goldPositions.length - 1];
+                    if (lastPos.current_price) {
+                        document.getElementById('currentPrice').textContent = formatPrice(lastPos.current_price);
+                    }
+                    // Floating P&L
+                    const totalFloat = goldPositions.reduce((sum, p) => sum + (p.profit || 0), 0);
+                    const floatEl = document.getElementById('floatingPnl');
+                    floatEl.textContent = (totalFloat >= 0 ? '+$' : '-$') + formatNumber(Math.abs(totalFloat));
+                    floatEl.className = 'stat-value ' + (totalFloat >= 0 ? 'text-profit' : 'text-loss');
+                }
+            }
+
+            // Filter gold trades from history
+            if (state.trade_history) {
+                const goldTrades = state.trade_history.filter(t =>
+                    t.symbol && (t.symbol.includes('XAU') || t.symbol.includes('GOLD'))
+                );
+                updateTradeHistory(goldTrades);
+            }
+
+            // ML predictions for gold
+            if (state.ml_predictions) {
+                const goldPred = state.ml_predictions.filter(p =>
+                    p.symbol === 'XAUUSD' || p.symbol === 'GOLD'
+                );
+                if (goldPred.length > 0) {
+                    updatePrediction(goldPred[goldPred.length - 1]);
+                }
+            }
+        }
+
+        function updatePrediction(pred) {
+            if (!pred) return;
+
+            const box = document.getElementById('predictionBox');
+            const icon = document.getElementById('predictionIcon');
+            const dir = document.getElementById('predictionDirection');
+            const conf = document.getElementById('predictionConfidence');
+            const noTradeDiv = document.getElementById('noTradeReasons');
+            const noTradeText = document.getElementById('noTradeText');
+
+            const direction = pred.direction || pred.prediction || 'HOLD';
+            const confidence = pred.confidence || 0;
+            const noTrade = pred.no_trade || false;
+
+            if (noTrade) {
+                box.className = 'prediction-box prediction-notrade';
+                icon.innerHTML = '<i class="fas fa-ban"></i>';
+                dir.textContent = 'NO TRADE';
+                conf.textContent = (confidence * 100).toFixed(0) + '%';
+                noTradeDiv.style.display = 'block';
+                const reasons = pred.no_trade_reasons || [];
+                noTradeText.textContent = reasons.join(', ');
+            } else if (direction === 'BULLISH' || direction === 'BUY') {
+                box.className = 'prediction-box prediction-bullish';
+                icon.innerHTML = '<i class="fas fa-arrow-up"></i>';
+                dir.textContent = 'BULLISH';
+                conf.textContent = (confidence * 100).toFixed(0) + '%';
+                noTradeDiv.style.display = 'none';
+            } else if (direction === 'BEARISH' || direction === 'SELL') {
+                box.className = 'prediction-box prediction-bearish';
+                icon.innerHTML = '<i class="fas fa-arrow-down"></i>';
+                dir.textContent = 'BEARISH';
+                conf.textContent = (confidence * 100).toFixed(0) + '%';
+                noTradeDiv.style.display = 'none';
+            } else {
+                box.className = 'prediction-box prediction-neutral';
+                icon.innerHTML = '<i class="fas fa-minus"></i>';
+                dir.textContent = 'HOLD';
+                conf.textContent = (confidence * 100).toFixed(0) + '%';
+                noTradeDiv.style.display = 'none';
+            }
+
+            // Quality & Regime
+            if (pred.quality_score !== undefined) {
+                document.getElementById('qualityScore').textContent = pred.quality_score;
+            }
+            if (pred.regime) {
+                document.getElementById('marketRegime').textContent = pred.regime;
+            }
+
+            // Update price from prediction
+            if (pred.price) {
+                document.getElementById('currentPrice').textContent = formatPrice(pred.price);
+            }
+
+            // Add to signal log
+            addSignalToLog(pred);
+        }
+
+        function updateOpenPositions(positions) {
+            const container = document.getElementById('openPositions');
+            const countEl = document.getElementById('positionCount');
+            countEl.textContent = positions.length;
+
+            if (positions.length === 0) {
+                container.innerHTML = '<div class="no-data-msg"><i class="fas fa-inbox"></i><div>Aucune position Gold ouverte</div></div>';
+                return;
+            }
+
+            let html = '';
+            positions.forEach(pos => {
+                const isBuy = pos.type === 'BUY' || pos.type === 0;
+                const profit = pos.profit || 0;
+                const profitClass = profit >= 0 ? 'text-profit' : 'text-loss';
+                const profitSign = profit >= 0 ? '+' : '';
+                const time = pos.open_time ? new Date(pos.open_time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+
+                html += `
+                    <div class="trade-item">
+                        <div>
+                            <span class="${isBuy ? 'text-profit' : 'text-loss'}">${isBuy ? 'BUY' : 'SELL'}</span>
+                            <span class="text-secondary ms-1">${pos.volume || ''} lot</span>
+                            <div class="text-secondary" style="font-size: 0.75rem;">
+                                #${pos.ticket || ''} | ${time} | SL: ${pos.sl ? formatPrice(pos.sl) : '--'} | TP: ${pos.tp ? formatPrice(pos.tp) : '--'}
+                            </div>
+                        </div>
+                        <div class="${profitClass}" style="font-weight: 600;">
+                            ${profitSign}$${formatNumber(Math.abs(profit))}
+                        </div>
+                    </div>`;
+            });
+            container.innerHTML = html;
+        }
+
+        function updateTradeHistory(trades) {
+            const container = document.getElementById('tradeHistory');
+
+            if (!trades || trades.length === 0) {
+                container.innerHTML = '<div class="no-data-msg"><i class="fas fa-inbox"></i><div>Aucun trade Gold aujourd\'hui</div></div>';
+                return;
+            }
+
+            let html = '';
+            trades.slice(-15).reverse().forEach(trade => {
+                const isBuy = trade.type === 'BUY' || trade.type === 0;
+                const profit = trade.profit || 0;
+                const profitClass = profit >= 0 ? 'text-profit' : 'text-loss';
+                const profitSign = profit >= 0 ? '+' : '';
+                const time = trade.time ? new Date(trade.time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+
+                html += `
+                    <div class="trade-item">
+                        <div>
+                            <span class="${isBuy ? 'text-profit' : 'text-loss'}">${isBuy ? 'BUY' : 'SELL'}</span>
+                            XAUUSD
+                            <div class="text-secondary" style="font-size: 0.75rem;">${time}</div>
+                        </div>
+                        <div class="${profitClass}" style="font-weight: 600;">
+                            ${profitSign}$${formatNumber(Math.abs(profit))}
+                        </div>
+                    </div>`;
+            });
+            container.innerHTML = html;
+        }
+
+        function addSignalToLog(pred) {
+            const direction = pred.direction || pred.prediction || 'HOLD';
+            const confidence = pred.confidence || 0;
+            const time = pred.timestamp ? new Date(pred.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+            goldSignals.push({ direction, confidence, time, no_trade: pred.no_trade || false });
+            if (goldSignals.length > 50) goldSignals.shift();
+
+            renderSignalLog();
+        }
+
+        function updateSignalLog(signals) {
+            // From server-side CSV data
+            goldSignals = signals.slice(-50).map(s => ({
+                direction: s.direction,
+                confidence: s.confidence,
+                time: s.timestamp ? new Date(s.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '',
+                no_trade: s.no_trade
+            }));
+            renderSignalLog();
+        }
+
+        function renderSignalLog() {
+            const container = document.getElementById('signalLog');
+
+            if (goldSignals.length === 0) {
+                container.innerHTML = '<div class="no-data-msg"><i class="fas fa-clock"></i><div>En attente de signaux...</div></div>';
+                return;
+            }
+
+            let html = '';
+            goldSignals.slice().reverse().forEach(s => {
+                let dirClass = 'text-secondary';
+                let dirText = s.direction;
+                if (s.no_trade) {
+                    dirClass = 'text-secondary';
+                    dirText = 'NO_TRADE';
+                } else if (s.direction === 'BULLISH' || s.direction === 'BUY') {
+                    dirClass = 'text-profit';
+                } else if (s.direction === 'BEARISH' || s.direction === 'SELL') {
+                    dirClass = 'text-loss';
+                }
+
+                html += `
+                    <div class="signal-log-item">
+                        <span class="text-secondary">${s.time}</span>
+                        <span class="${dirClass}" style="font-weight: 600;">${dirText}</span>
+                        <span class="text-secondary">${(s.confidence * 100).toFixed(0)}%</span>
+                    </div>`;
+            });
+            container.innerHTML = html;
+        }
+
+        // ==========================================
+        // Controls
+        // ==========================================
         function toggleTrading() {
-            socket.emit('gold_command', { action: 'toggle_trading' });
+            const cmd = tradingEnabled ? 'disable_trading' : 'enable_trading';
+            socket.emit('send_command', { command: cmd, params: {} });
         }
 
         function closeAllPositions() {
-            if (confirm('Fermer toutes les positions?')) {
-                socket.emit('gold_command', { action: 'close_all' });
+            if (confirm('Fermer toutes les positions Gold?')) {
+                socket.emit('send_command', { command: 'close_all_positions', params: {} });
             }
+        }
+
+        function updateTradingButton() {
+            const btn = document.getElementById('btnToggleTrading');
+            const text = document.getElementById('tradingBtnText');
+            if (tradingEnabled) {
+                btn.innerHTML = '<i class="fas fa-pause"></i> <span id="tradingBtnText">Pause Trading</span>';
+            } else {
+                btn.innerHTML = '<i class="fas fa-play"></i> <span id="tradingBtnText">Reprendre Trading</span>';
+            }
+        }
+
+        // ==========================================
+        // Helpers
+        // ==========================================
+        function formatNumber(n) {
+            return n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        }
+
+        function formatPrice(p) {
+            return parseFloat(p).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
         }
     </script>
 </body>

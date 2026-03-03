@@ -483,17 +483,16 @@ class ExpertFeatureEngine:
 
     def _add_collector_features(self, features: pd.DataFrame, df: pd.DataFrame,
                                 symbol: str) -> pd.DataFrame:
-        """Add simulated collector features for historical data.
+        """DISABLED: Collector features were 100% simulated with np.random.
 
-        WARNING: These features are generated with random noise (np.random)
-        and do NOT contain real market data. They should only be used for
-        prototyping and testing pipeline integration, never for production
-        model training. Set include_collectors=False (the default) to disable.
+        This method is no longer callable. All call sites should use
+        include_collectors=False (the default). If you need real collector
+        features, integrate them through the dedicated collector classes.
         """
-        logger = logging.getLogger(__name__)
-        logger.warning(
-            "Using SIMULATED collector features (random noise). "
-            "These are NOT real market data. Set include_collectors=False for production."
+        raise RuntimeError(
+            "Collector features are disabled. They were 100% simulated with "
+            "np.random and polluted ML training. Use include_collectors=False "
+            "(the default) and integrate real collector data separately."
         )
         n = len(df)
         np.random.seed(42)
@@ -571,7 +570,7 @@ class ExpertFeatureEngine:
 
 # Convenience function
 def calculate_expert_features(df: pd.DataFrame, symbol: str = 'EURUSD',
-                              include_collectors: bool = True) -> pd.DataFrame:
+                              include_collectors: bool = False) -> pd.DataFrame:
     """
     Calculate expert-level features for given data.
 

@@ -20,6 +20,12 @@ try:
 except ImportError:
     HAS_REQUESTS = False
 
+try:
+    import yfinance as yf
+    HAS_YFINANCE = True
+except ImportError:
+    HAS_YFINANCE = False
+
 from .base_collector import BaseCollector
 
 logger = logging.getLogger(__name__)
@@ -98,6 +104,7 @@ class FundamentalCollector(BaseCollector):
 
         self.api_key = api_key
         self._fred = None
+        self._using_fallback = False
 
         # Data storage
         self._data: Dict[str, EconomicData] = {}
@@ -114,9 +121,14 @@ class FundamentalCollector(BaseCollector):
             logger.warning("fredapi not installed - using fallback data")
 
     def _fetch_data(self, **kwargs) -> Dict[str, Any]:
-        """Fetch fundamental data from FRED."""
+        """Fetch fundamental data: FRED → yfinance → constants."""
         if self._fred:
             return self._fetch_from_fred()
+        elif HAS_YFINANCE:
+            result = self._fetch_from_yfinance()
+            if result.get('series_fetched', 0) > 0:
+                return result
+            return self._use_fallback_data()
         else:
             return self._use_fallback_data()
 
@@ -176,34 +188,119 @@ class FundamentalCollector(BaseCollector):
             'timestamp': datetime.now().isoformat()
         }
 
+    def is_real_data(self) -> bool:
+        """Check if we have real FRED data (not fallback constants)."""
+        return not self._using_fallback
+
+    def _fetch_from_yfinance(self) -> Dict[str, Any]:
+        """
+        Fetch key market data from Yahoo Finance as a fallback.
+        Covers: VIX, 10Y Treasury, 3M Treasury, DXY.
+        """
+        if not HAS_YFINANCE:
+            return {'series_fetched': 0, 'source': 'yfinance_unavailable'}
+
+        logger.info("FRED unavailable, trying yfinance for market data...")
+        success_count = 0
+
+        yf_mapping = {
+            # ticker: (series_name, currency)
+            '^VIX': ('VIX', 'USD'),
+            '^TNX': ('USD_10Y', 'USD'),       # 10Y Treasury Yield
+            '^IRX': ('USD_2Y', 'USD'),         # 13-week T-bill (proxy for short rate)
+            'DX-Y.NYB': ('DXY', 'USD'),        # US Dollar Index
+        }
+
+        for ticker, (series_name, currency) in yf_mapping.items():
+            try:
+                data = yf.download(ticker, period='5d', progress=False, timeout=10)
+                if data is not None and len(data) > 0:
+                    latest_value = float(data['Close'].iloc[-1])
+                    previous_value = float(data['Close'].iloc[-2]) if len(data) > 1 else None
+
+                    change = None
+                    change_pct = None
+                    if previous_value is not None and previous_value != 0:
+                        change = latest_value - previous_value
+                        change_pct = (change / abs(previous_value)) * 100
+
+                    self._data[series_name] = EconomicData(
+                        series_id=ticker,
+                        name=series_name,
+                        currency=currency,
+                        value=latest_value,
+                        date=datetime.now(),
+                        previous_value=previous_value,
+                        change=change,
+                        change_pct=change_pct
+                    )
+                    success_count += 1
+                    logger.info(f"  yfinance: {series_name} = {latest_value:.2f}")
+            except Exception as e:
+                logger.warning(f"yfinance fetch failed for {ticker}: {e}")
+
+        # Derive yield spread if we have both yields
+        if 'USD_10Y' in self._data and 'USD_2Y' in self._data:
+            spread = self._data['USD_10Y'].value - self._data['USD_2Y'].value
+            self._data['USD_YIELD_SPREAD'] = EconomicData(
+                series_id='DERIVED',
+                name='USD_YIELD_SPREAD',
+                currency='USD',
+                value=spread,
+                date=datetime.now()
+            )
+            success_count += 1
+
+        if success_count > 0:
+            self._using_fallback = False
+            logger.info(f"yfinance provided {success_count} real market data series")
+        else:
+            logger.warning("yfinance returned no data, will fall back to constants")
+
+        self._calculate_rate_differentials()
+
+        return {
+            'series_fetched': success_count,
+            'source': 'yfinance',
+            'timestamp': datetime.now().isoformat()
+        }
+
     def _use_fallback_data(self) -> Dict[str, Any]:
         """Use fallback hardcoded data when API unavailable."""
-        # Approximate current rates (update periodically)
+        self._using_fallback = True
+        logger.warning(
+            "FRED API and yfinance both unavailable - using hardcoded fallback "
+            "constants (2026 neutral estimates). Features will be returned as "
+            "neutral (0.0) to prevent model learning on stale constants. "
+            "Get a free FRED key at https://fred.stlouisfed.org/docs/api/api_key.html "
+            "or install yfinance: pip install yfinance"
+        )
+        # Neutral estimates as of early 2026 (update periodically)
         fallback = {
-            'USD_RATE': 5.25,
-            'EUR_RATE': 4.50,
-            'GBP_RATE': 5.25,
-            'JPY_RATE': 0.10,
-            'AUD_RATE': 4.35,
-            'CAD_RATE': 5.00,
-            'CHF_RATE': 1.75,
-            'NZD_RATE': 5.50,
-            'USD_GDP': 2.1,
-            'EUR_GDP': 0.5,
-            'GBP_GDP': 0.3,
-            'JPY_GDP': 0.9,
-            'USD_CPI': 3.2,
-            'EUR_CPI': 2.9,
-            'GBP_CPI': 4.0,
-            'JPY_CPI': 2.8,
-            'USD_UNEMP': 3.7,
-            'EUR_UNEMP': 6.5,
-            'GBP_UNEMP': 4.2,
-            'JPY_UNEMP': 2.5,
-            'VIX': 15.0,
-            'USD_10Y': 4.25,
-            'USD_2Y': 4.60,
-            'USD_YIELD_SPREAD': -0.35
+            'USD_RATE': 4.25,
+            'EUR_RATE': 3.25,
+            'GBP_RATE': 4.25,
+            'JPY_RATE': 0.50,
+            'AUD_RATE': 3.85,
+            'CAD_RATE': 3.75,
+            'CHF_RATE': 1.25,
+            'NZD_RATE': 4.25,
+            'USD_GDP': 2.0,
+            'EUR_GDP': 1.0,
+            'GBP_GDP': 1.2,
+            'JPY_GDP': 1.0,
+            'USD_CPI': 2.5,
+            'EUR_CPI': 2.2,
+            'GBP_CPI': 2.8,
+            'JPY_CPI': 2.0,
+            'USD_UNEMP': 4.2,
+            'EUR_UNEMP': 6.3,
+            'GBP_UNEMP': 4.5,
+            'JPY_UNEMP': 2.6,
+            'VIX': 18.0,
+            'USD_10Y': 4.00,
+            'USD_2Y': 3.80,
+            'USD_YIELD_SPREAD': 0.20
         }
 
         for series_name, value in fallback.items():
@@ -250,9 +347,9 @@ class FundamentalCollector(BaseCollector):
             symbol: Trading pair (e.g., 'EURUSD')
 
         Returns:
-            Dict with fundamental features
+            Dict with fundamental features (all 0.0 if using fallback data)
         """
-        features = {
+        neutral_features = {
             'rate_differential': 0.0,
             'rate_base': 0.0,
             'rate_quote': 0.0,
@@ -266,8 +363,15 @@ class FundamentalCollector(BaseCollector):
             'fundamental_score': 0.0
         }
 
+        # Return neutral features when using fallback to prevent
+        # model learning on hardcoded 2024 constants
+        if self._using_fallback:
+            return neutral_features
+
         if len(symbol) < 6:
-            return features
+            return neutral_features
+
+        features = neutral_features.copy()
 
         base = symbol[:3].upper()
         quote = symbol[3:6].upper()

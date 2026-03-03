@@ -240,6 +240,8 @@ class WalkForwardValidator:
         model_results = {name: [] for name in model_factories}
         ensemble_predictions = []
         ensemble_actuals = []
+        all_test_indices = []
+        all_fold_probas = {name: [] for name in model_factories}
 
         for fold, (train_idx, test_idx) in enumerate(splits):
             logger.info(f"Fold {fold + 1}/{len(splits)}")
@@ -274,6 +276,11 @@ class WalkForwardValidator:
                     fold_predictions[name] = np.full(len(y_test), 0.5)
                     model_results[name].append(0.5)
 
+            # Store per-fold OOF data
+            all_test_indices.extend(test_idx)
+            for name in fold_predictions:
+                all_fold_probas[name].extend(fold_predictions[name])
+
             # Ensemble prediction (simple average)
             ensemble_proba = np.mean(list(fold_predictions.values()), axis=0)
             ensemble_pred = (ensemble_proba > 0.5).astype(int)
@@ -286,7 +293,9 @@ class WalkForwardValidator:
             'individual_models': {},
             'ensemble_accuracy': np.mean(np.array(ensemble_predictions) == np.array(ensemble_actuals)),
             'predictions': np.array(ensemble_predictions),
-            'actuals': np.array(ensemble_actuals)
+            'actuals': np.array(ensemble_actuals),
+            'test_indices': np.array(all_test_indices),
+            'model_probas': {name: np.array(p) for name, p in all_fold_probas.items()},
         }
 
         for name, accs in model_results.items():

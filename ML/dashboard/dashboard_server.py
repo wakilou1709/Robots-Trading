@@ -316,6 +316,198 @@ def indices():
     return render_template('dashboard_indices.html')
 
 
+# ============================================================================
+# API FOR GOLD DASHBOARD
+# ============================================================================
+# Gold-specific state: last prediction + recent signals from CSV
+_gold_last_prediction = {}
+_gold_signals_cache = []
+_gold_cache_time = 0
+
+@app.route('/api/gold/state')
+def gold_state():
+    """Return gold-specific state for the Gold dashboard."""
+    import csv as csv_mod
+    global _gold_signals_cache, _gold_cache_time
+
+    result = {
+        'last_prediction': _gold_last_prediction,
+        'signals': [],
+    }
+
+    # Read recent signals from gold_signals.csv (cache for 10s)
+    now_ts = time.time()
+    if now_ts - _gold_cache_time > 10:
+        signal_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            'paper_trading', 'gold_signals.csv'
+        )
+        if os.path.exists(signal_path):
+            try:
+                with open(signal_path, 'r') as f:
+                    reader = csv_mod.DictReader(f)
+                    rows = list(reader)
+                _gold_signals_cache = rows[-50:] if len(rows) > 50 else rows
+                _gold_cache_time = now_ts
+            except Exception as e:
+                logger.error(f"Error reading gold signals CSV: {e}")
+
+    result['signals'] = _gold_signals_cache
+    return jsonify(result)
+
+
+@app.route('/api/gold/prediction', methods=['POST'])
+def gold_prediction_update():
+    """Receive prediction updates from Gold ML server."""
+    global _gold_last_prediction
+    data = request.json
+
+    if data:
+        _gold_last_prediction = data
+        # Also broadcast to connected Gold dashboard clients
+        socketio.emit('gold_prediction', data)
+
+        # Also add to ml_predictions for the main state
+        pred_entry = {
+            'symbol': 'XAUUSD',
+            'prediction': data.get('direction', 'HOLD'),
+            'direction': data.get('direction', 'HOLD'),
+            'confidence': data.get('confidence', 0),
+            'quality_score': data.get('quality_score', 0),
+            'regime': data.get('regime', ''),
+            'no_trade': data.get('no_trade', False),
+            'no_trade_reasons': data.get('no_trade_reasons', []),
+            'price': data.get('price', 0),
+            'timestamp': data.get('timestamp', datetime.now().isoformat()),
+        }
+        trading_state.ml_predictions.append(pred_entry)
+        # Keep last 100 predictions
+        if len(trading_state.ml_predictions) > 100:
+            trading_state.ml_predictions = trading_state.ml_predictions[-100:]
+
+    return jsonify({'success': True})
+
+
+# ============================================================================
+# API FOR INDICES DASHBOARD (BACKTEST RESULTS)
+# ============================================================================
+_indices_backtest_cache = None
+_indices_backtest_cache_time = 0
+_indices_last_prediction = {}
+
+
+@app.route('/api/indices/backtest')
+def indices_backtest():
+    """Return indices walk-forward backtest results."""
+    import csv as csv_mod
+    global _indices_backtest_cache, _indices_backtest_cache_time
+
+    now_ts = time.time()
+    if _indices_backtest_cache and (now_ts - _indices_backtest_cache_time < 30):
+        return jsonify(_indices_backtest_cache)
+
+    base_dir = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        'results', 'indices_walkforward'
+    )
+
+    result = {
+        'summary': {},
+        'trades': [],
+        'folds': [],
+        'equity_curve': [],
+        'drawdown_curve': [],
+    }
+
+    # Read summary.json
+    summary_path = os.path.join(base_dir, 'summary.json')
+    if os.path.exists(summary_path):
+        try:
+            with open(summary_path, 'r') as f:
+                result['summary'] = json.load(f)
+        except Exception as e:
+            logger.error(f"Error reading indices summary: {e}")
+
+    # Read trades.json
+    trades_path = os.path.join(base_dir, 'trades.json')
+    if os.path.exists(trades_path):
+        try:
+            with open(trades_path, 'r') as f:
+                result['trades'] = json.load(f)
+        except Exception as e:
+            logger.error(f"Error reading indices trades: {e}")
+
+    # Read fold_summary.json
+    folds_path = os.path.join(base_dir, 'fold_summary.json')
+    if os.path.exists(folds_path):
+        try:
+            with open(folds_path, 'r') as f:
+                folds = json.load(f)
+                # Handle Infinity values for JSON serialization
+                for fold in folds:
+                    if isinstance(fold.get('profit_factor'), float) and fold['profit_factor'] == float('inf'):
+                        fold['profit_factor'] = 999.99
+                result['folds'] = folds
+        except Exception as e:
+            logger.error(f"Error reading indices folds: {e}")
+
+    # Read and downsample equity_curve.csv (~33K rows -> ~500 points)
+    equity_path = os.path.join(base_dir, 'equity_curve.csv')
+    if os.path.exists(equity_path):
+        try:
+            with open(equity_path, 'r') as f:
+                reader = csv_mod.DictReader(f)
+                rows = list(reader)
+            if rows:
+                step = max(1, len(rows) // 500)
+                sampled = rows[::step]
+                # Always include the last point
+                if sampled[-1] != rows[-1]:
+                    sampled.append(rows[-1])
+                result['equity_curve'] = [
+                    {'time': r['time'], 'equity': float(r['equity'])}
+                    for r in sampled
+                ]
+        except Exception as e:
+            logger.error(f"Error reading indices equity curve: {e}")
+
+    # Read and downsample drawdown_curve.csv
+    dd_path = os.path.join(base_dir, 'drawdown_curve.csv')
+    if os.path.exists(dd_path):
+        try:
+            with open(dd_path, 'r') as f:
+                reader = csv_mod.DictReader(f)
+                rows = list(reader)
+            if rows:
+                step = max(1, len(rows) // 500)
+                sampled = rows[::step]
+                if sampled[-1] != rows[-1]:
+                    sampled.append(rows[-1])
+                result['drawdown_curve'] = [
+                    {'time': r['time'], 'equity': float(r['equity'])}
+                    for r in sampled
+                ]
+        except Exception as e:
+            logger.error(f"Error reading indices drawdown curve: {e}")
+
+    _indices_backtest_cache = result
+    _indices_backtest_cache_time = now_ts
+    return jsonify(result)
+
+
+@app.route('/api/indices/prediction', methods=['POST'])
+def indices_prediction_update():
+    """Receive prediction updates from Indices ML server."""
+    global _indices_last_prediction
+    data = request.json
+
+    if data:
+        _indices_last_prediction = data
+        socketio.emit('indices_prediction', data)
+
+    return jsonify({'success': True})
+
+
 @app.route('/api/state')
 def get_state():
     state = trading_state.to_dict()

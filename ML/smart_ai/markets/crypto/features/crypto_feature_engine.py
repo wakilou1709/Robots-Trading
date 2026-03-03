@@ -82,7 +82,7 @@ class CryptoFeatureEngine:
 
         # Crypto-specific collectors
         self.onchain = OnChainCollector()
-        self.whale_tracker = WhaleTracker()
+        self.whale_tracker = None  # Disabled: WhaleTracker uses 100% np.random data
         self.sentiment = CryptoSentimentCollector()
         self.news = CryptoNewsCollector()
 
@@ -259,13 +259,14 @@ class CryptoFeatureEngine:
             return {}
 
     def generate_whale_features(self, symbol: str) -> Dict[str, float]:
-        """Generate whale tracking features."""
-        try:
-            metrics = self.whale_tracker.collect(symbol)
-            return self.whale_tracker.calculate_features(metrics)
-        except Exception as e:
-            logger.warning(f"Whale feature error for {symbol}: {e}")
-            return {}
+        """Generate whale tracking features.
+
+        Disabled: WhaleTracker has no real API source - it generates
+        100% np.random data which degrades model quality.
+        Re-enable when a real whale tracking API is connected.
+        """
+        logger.info("WhaleTracker disabled - no real API source available")
+        return {}
 
     def generate_sentiment_features(self) -> Dict[str, float]:
         """Generate crypto sentiment features."""

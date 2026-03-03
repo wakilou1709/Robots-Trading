@@ -1,0 +1,20 @@
+{
+  "symbol": "AUDUSD",
+  "total_trades": 1732,
+  "win_rate": 57.90993071593533,
+  "total_return_pct": 4376.976463107421,
+  "annualized_return": 104.79417781091036,
+  "sharpe_ratio": 3.9032077702374632,
+  "sortino_ratio": 5.101334429460157,
+  "max_drawdown": 13.298931411193582,
+  "profit_factor": 1.7407050199766485,
+  "calmar_ratio": 7.879894599855302,
+  "expectancy": 252.7122669230609,
+  "total_commission": 74315.98999999998,
+  "total_slippage": 66525.12614901469,
+  "n_folds": 11,
+  "profitable_folds": 11,
+  "years": 5.30321697467488,
+  "final_capital": 447697.64631074213,
+  "run_date": "2026-03-02T23:09:03.012623"
+}

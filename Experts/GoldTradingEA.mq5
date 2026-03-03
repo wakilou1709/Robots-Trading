@@ -31,11 +31,11 @@
 //+------------------------------------------------------------------+
 input group "=== STRATEGIE GOLD ==="
 input double   InpRiskPercent = 1.0;           // % du capital par trade
-input double   InpSL_ATR_Mult = 2.0;           // Multiplicateur SL (ATR)
-input double   InpTP_ATR_Mult = 4.0;           // Multiplicateur TP (ATR)
+input double   InpSL_ATR_Mult = 1.25;          // Multiplicateur SL (ATR) [WF optimal: 1.25]
+input double   InpTP_ATR_Mult = 2.0;           // Multiplicateur TP (ATR) [WF optimal: 2.0]
 input bool     InpUseTrailingStop = true;      // Activer trailing stop
-input double   InpTrailingStart = 1.5;         // Debut trailing (ATR mult)
-input double   InpTrailingStep = 0.5;          // Step trailing (ATR mult)
+input double   InpTrailingStart = 2.0;         // Debut trailing (ATR mult) [WF optimal: 2.0]
+input double   InpTrailingStep = 1.25;         // Step trailing (ATR mult) [WF optimal: 1.25]
 
 //+------------------------------------------------------------------+
 //| Inputs - Risk Management                                          |
@@ -56,8 +56,8 @@ input group "=== INTELLIGENCE ARTIFICIELLE ==="
 input bool     InpEnableML = true;             // Activer IA/ML
 input string   InpMLServerHost = "127.0.0.1";  // Serveur ML (IP)
 input int      InpMLServerPort = 5557;         // Serveur ML (Port Gold)
-input double   InpMinConfidence = 0.55;        // Confiance minimum
-input int      InpMinQualityScore = 50;        // Score qualite minimum
+input double   InpMinConfidence = 0.55;        // Confiance minimum [serveur filtre a 0.58]
+input int      InpMinQualityScore = 55;        // Score qualite minimum [WF optimal: 55]
 input bool     InpRespectNoTrade = true;       // Respecter signal NoTrade
 
 //+------------------------------------------------------------------+
@@ -71,6 +71,9 @@ input bool     InpAvoidLondonFix = true;       // Eviter London Fix
 input bool     InpAvoidWeekend = true;         // Eviter vendredi soir
 input bool     InpFilterBySpread = true;       // Filtrer par spread
 input double   InpMaxSpreadPoints = 40.0;      // Spread max (points)
+input bool     InpCloseAtSessionEnd = true;    // Fermer positions a fin session [WF: 21h]
+input int      InpSessionEndHour = 21;         // Heure fin session (serveur)
+input int      InpMaxHoldingBars = 24;         // Max bars avant fermeture forcee
 
 //+------------------------------------------------------------------+
 //| Inputs - Technical                                                |
@@ -218,19 +221,17 @@ void OnTick()
 {
    if(!g_initialized) return;
 
-   //--- Check for new bar
+   //--- Always manage positions (trailing, session end, max hold) on every tick
+   g_symbol.RefreshRates();
+   ManagePositions();
+
+   //--- Check for new bar (ML prediction + new trades only on bar close)
    datetime current_bar = iTime(g_symbol.Name(), InpTimeframe, 0);
    if(current_bar == g_last_bar_time) return;
    g_last_bar_time = current_bar;
 
-   //--- Update symbol info
-   g_symbol.RefreshRates();
-
    //--- Check daily reset
    CheckDailyReset();
-
-   //--- Manage existing positions
-   ManagePositions();
 
    //--- Check if we can trade
    if(!CanTrade()) return;
@@ -812,19 +813,49 @@ double CalculateLotSize(double sl_distance)
 //+------------------------------------------------------------------+
 void ManagePositions()
 {
-   if(!InpUseTrailingStop) return;
-
    double atr[];
    if(CopyBuffer(g_atr_handle, 0, 0, 1, atr) != 1) return;
 
    double trailing_start = atr[0] * InpTrailingStart;
    double trailing_step = atr[0] * InpTrailingStep;
 
+   MqlDateTime now_struct;
+   TimeCurrent(now_struct);
+   int current_hour = now_struct.hour;
+
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
       if(!g_position.SelectByIndex(i)) continue;
       if(g_position.Symbol() != g_symbol.Name()) continue;
       if(g_position.Magic() != 123457) continue;
+
+      //--- Session end close (WF backtest: 13.6% of exits)
+      if(InpCloseAtSessionEnd && current_hour >= InpSessionEndHour)
+      {
+         g_trade.PositionClose(g_position.Ticket());
+         if(InpEnableLogging)
+            Print("Session end close: ticket=", g_position.Ticket(),
+                  " hour=", current_hour, " profit=", g_position.Profit());
+         continue;
+      }
+
+      //--- Max holding bars close (prevent overnight holds)
+      if(InpMaxHoldingBars > 0)
+      {
+         datetime open_time = g_position.Time();
+         int bars_held = Bars(g_symbol.Name(), InpTimeframe, open_time, TimeCurrent()) - 1;
+         if(bars_held >= InpMaxHoldingBars)
+         {
+            g_trade.PositionClose(g_position.Ticket());
+            if(InpEnableLogging)
+               Print("Max holding close: ticket=", g_position.Ticket(),
+                     " bars=", bars_held, " profit=", g_position.Profit());
+            continue;
+         }
+      }
+
+      //--- Trailing stop
+      if(!InpUseTrailingStop) continue;
 
       double open_price = g_position.PriceOpen();
       double current_sl = g_position.StopLoss();

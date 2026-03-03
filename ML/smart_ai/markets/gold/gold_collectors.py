@@ -28,10 +28,21 @@ except ImportError:
     HAS_FRED = False
 
 try:
+    import yfinance as yf
+    HAS_YFINANCE = True
+except ImportError:
+    HAS_YFINANCE = False
+
+try:
     import MetaTrader5 as mt5
     HAS_MT5 = True
 except ImportError:
     HAS_MT5 = False
+
+try:
+    import pandas as pd
+except ImportError:
+    pd = None
 
 logger = logging.getLogger(__name__)
 
@@ -49,9 +60,11 @@ class GoldMacroCollector:
 
     def __init__(self, fred_api_key: Optional[str] = None):
         self.fred = None
+        self._using_fallback = True  # Assume fallback until proven otherwise
         if HAS_FRED and fred_api_key:
             try:
                 self.fred = Fred(api_key=fred_api_key)
+                self._using_fallback = False
                 logger.info("FRED API initialized for Gold macro data")
             except Exception as e:
                 logger.warning(f"FRED initialization failed: {e}")
@@ -59,7 +72,59 @@ class GoldMacroCollector:
         self._cache = {}
         self._cache_ttl = 3600  # 1 hour
 
-        logger.info("GoldMacroCollector initialized")
+        logger.info(f"GoldMacroCollector initialized (using_fallback={self._using_fallback})")
+
+    def is_real_data(self) -> bool:
+        """Return True if collector has real data (FRED or yfinance), not constants."""
+        return not self._using_fallback
+
+    def get_historical_macro_series(self, start_date: str, end_date: str) -> Optional['pd.DataFrame']:
+        """
+        Get historical DXY, VIX, and 10Y yield series via yfinance.
+
+        Args:
+            start_date: Start date string 'YYYY-MM-DD'
+            end_date: End date string 'YYYY-MM-DD'
+
+        Returns:
+            DataFrame with columns [dxy_value, vix_level, nominal_yield_10y]
+            and DatetimeIndex, or None on failure.
+        """
+        if not HAS_YFINANCE or pd is None:
+            logger.warning("yfinance not available for historical macro data")
+            return None
+
+        try:
+            dxy = yf.download("DX-Y.NYB", start=start_date, end=end_date, progress=False)
+            vix = yf.download("^VIX", start=start_date, end=end_date, progress=False)
+            tnx = yf.download("^TNX", start=start_date, end=end_date, progress=False)
+
+            if dxy.empty and vix.empty and tnx.empty:
+                logger.warning("yfinance returned no data for macro series")
+                return None
+
+            result = pd.DataFrame(index=pd.date_range(start=start_date, end=end_date, freq='D'))
+
+            if not dxy.empty:
+                close_col = dxy['Close'].squeeze() if isinstance(dxy['Close'], pd.DataFrame) else dxy['Close']
+                result['dxy_value'] = close_col
+            if not vix.empty:
+                close_col = vix['Close'].squeeze() if isinstance(vix['Close'], pd.DataFrame) else vix['Close']
+                result['vix_level'] = close_col
+            if not tnx.empty:
+                close_col = tnx['Close'].squeeze() if isinstance(tnx['Close'], pd.DataFrame) else tnx['Close']
+                result['nominal_yield_10y'] = close_col
+
+            # Forward-fill weekends/holidays, limit to 5 days
+            result = result.ffill(limit=5).bfill(limit=5)
+
+            logger.info(f"Loaded historical macro: {len(result)} days, "
+                       f"cols={list(result.columns)}")
+            return result
+
+        except Exception as e:
+            logger.warning(f"yfinance macro fetch error: {e}")
+            return None
 
     def get_dxy_data(self) -> Dict[str, float]:
         """
@@ -253,6 +318,8 @@ class GoldMacroCollector:
 
     def collect_all(self) -> Dict[str, float]:
         """Collect all macro data for gold."""
+        if not self.fred:
+            self._using_fallback = True
         data = {}
         data.update(self.get_dxy_data())
         data.update(self.get_real_yields())
@@ -325,6 +392,48 @@ class GoldSilverRatioCollector:
         except Exception as e:
             logger.warning(f"Gold/Silver ratio error: {e}")
             return self._get_default_ratio()
+
+    def get_historical_ratio_series(self, start_date: str, end_date: str) -> Optional['pd.Series']:
+        """
+        Get historical Gold/Silver ratio via yfinance futures.
+
+        Args:
+            start_date: Start date string 'YYYY-MM-DD'
+            end_date: End date string 'YYYY-MM-DD'
+
+        Returns:
+            pd.Series of gold/silver ratio with DatetimeIndex, or None on failure.
+        """
+        if not HAS_YFINANCE or pd is None:
+            logger.warning("yfinance not available for historical ratio data")
+            return None
+
+        try:
+            gold = yf.download("GC=F", start=start_date, end=end_date, progress=False)
+            silver = yf.download("SI=F", start=start_date, end=end_date, progress=False)
+
+            if gold.empty or silver.empty:
+                logger.warning("yfinance returned no data for gold/silver futures")
+                return None
+
+            gold_close = gold['Close'].squeeze() if isinstance(gold['Close'], pd.DataFrame) else gold['Close']
+            silver_close = silver['Close'].squeeze() if isinstance(silver['Close'], pd.DataFrame) else silver['Close']
+
+            # Align on common dates
+            common_idx = gold_close.index.intersection(silver_close.index)
+            if len(common_idx) == 0:
+                return None
+
+            ratio = gold_close.loc[common_idx] / silver_close.loc[common_idx].replace(0, np.nan)
+            ratio = ratio.dropna()
+            ratio.name = 'gold_silver_ratio'
+
+            logger.info(f"Loaded historical gold/silver ratio: {len(ratio)} days")
+            return ratio
+
+        except Exception as e:
+            logger.warning(f"yfinance ratio fetch error: {e}")
+            return None
 
     def _get_default_ratio(self) -> Dict[str, float]:
         return {

@@ -68,7 +68,7 @@ class IndicesPredictor:
         self._load_models()
 
     def _load_models(self):
-        """Load all trained models"""
+        """Load all trained models (backward-compatible with old 4-model format)"""
         for symbol_dir in self.models_dir.iterdir():
             if symbol_dir.is_dir():
                 symbol = symbol_dir.name
@@ -79,6 +79,18 @@ class IndicesPredictor:
                         'rf': joblib.load(symbol_dir / f'{symbol}_rf.joblib'),
                         'gb': joblib.load(symbol_dir / f'{symbol}_gb.joblib')
                     }
+
+                    # Load MLP if available (new 5-model ensemble)
+                    mlp_path = symbol_dir / f'{symbol}_mlp.joblib'
+                    if mlp_path.exists():
+                        self.models[symbol]['mlp'] = joblib.load(mlp_path)
+                        logger.info(f"  Loaded MLP for {symbol.upper()}")
+
+                    # Load scaler if available
+                    scaler_path = symbol_dir / f'{symbol}_scaler.joblib'
+                    if scaler_path.exists():
+                        self.models[symbol]['scaler'] = joblib.load(scaler_path)
+                        logger.info(f"  Loaded scaler for {symbol.upper()}")
 
                     with open(symbol_dir / f'{symbol}_metadata.json') as f:
                         self.metadata[symbol] = json.load(f)
@@ -133,25 +145,45 @@ class IndicesPredictor:
             models = self.models[symbol_lower]
             weights = np.array(self.metadata[symbol_lower]['weights'])
 
-            # Predictions
-            pred_xgb = models['xgb'].predict_proba(X)[0, 1]
-            pred_lgb = models['lgb'].predict_proba(X)[0, 1]
-            pred_rf = models['rf'].predict_proba(X)[0, 1]
-            pred_gb = models['gb'].predict_proba(X)[0, 1]
+            # Apply scaler if available
+            if 'scaler' in models:
+                X_scaled = pd.DataFrame(
+                    models['scaler'].transform(X), index=X.index, columns=X.columns
+                )
+            else:
+                X_scaled = X
 
-            # Weighted ensemble
-            ensemble_proba = (
-                weights[0] * pred_xgb +
-                weights[1] * pred_lgb +
-                weights[2] * pred_rf +
-                weights[3] * pred_gb
-            )
+            # Predictions (4 base models)
+            pred_xgb = models['xgb'].predict_proba(X_scaled)[0, 1]
+            pred_lgb = models['lgb'].predict_proba(X_scaled)[0, 1]
+            pred_rf = models['rf'].predict_proba(X_scaled)[0, 1]
+            pred_gb = models['gb'].predict_proba(X_scaled)[0, 1]
+
+            # Include MLP if available (5-model ensemble)
+            has_mlp = 'mlp' in models
+            if has_mlp:
+                pred_mlp = models['mlp'].predict_proba(X_scaled)[0, 1]
+                ensemble_proba = (
+                    weights[0] * pred_xgb +
+                    weights[1] * pred_lgb +
+                    weights[2] * pred_rf +
+                    weights[3] * pred_gb +
+                    weights[4] * pred_mlp
+                )
+            else:
+                pred_mlp = None
+                ensemble_proba = (
+                    weights[0] * pred_xgb +
+                    weights[1] * pred_lgb +
+                    weights[2] * pred_rf +
+                    weights[3] * pred_gb
+                )
 
             # Direction
             direction = 'BULLISH' if ensemble_proba > 0.5 else 'BEARISH'
             confidence = ensemble_proba if direction == 'BULLISH' else 1 - ensemble_proba
 
-            return {
+            result = {
                 'status': 'OK',
                 'symbol': symbol.upper(),
                 'direction': direction,
@@ -162,6 +194,10 @@ class IndicesPredictor:
                 'gb_prob': float(pred_gb),
                 'ensemble_prob': float(ensemble_proba)
             }
+            if has_mlp:
+                result['mlp_prob'] = float(pred_mlp)
+
+            return result
 
         except Exception as e:
             logger.error(f"Prediction error: {e}")
@@ -195,6 +231,26 @@ class IndicesMLServer:
 
         self.socket = None
         self.running = False
+
+    def _calculate_atr(self, ohlcv_data: Dict, period: int = 14) -> Optional[float]:
+        """Calculate ATR from OHLCV data sent by the EA."""
+        try:
+            df = pd.DataFrame(ohlcv_data)
+            df.columns = [str(c).lower() for c in df.columns]
+            if len(df) < period + 1:
+                return None
+            high = df['high']
+            low = df['low']
+            close = df['close']
+            tr1 = high - low
+            tr2 = abs(high - close.shift(1))
+            tr3 = abs(low - close.shift(1))
+            tr = pd.concat([tr1, tr2, tr3], axis=1).max(axis=1)
+            atr = tr.rolling(period).mean()
+            return float(atr.iloc[-1]) if not pd.isna(atr.iloc[-1]) else None
+        except Exception as e:
+            logger.warning(f"ATR calculation error: {e}")
+            return None
 
     def get_market_context(self) -> Dict[str, Any]:
         """Get current market context from collectors"""
@@ -300,31 +356,30 @@ class IndicesMLServer:
         return max(0, min(100, score))
 
     def check_no_trade(self, context: Dict) -> tuple:
-        """Check if we should avoid trading"""
+        """Check if we should avoid trading.
+        Only filter for conditions the model wasn't trained on.
+        The model already has session/time features built in."""
         reasons = []
 
-        # 1. FOMC day
+        # 1. FOMC day — extreme event risk not in normal training data
         fed_data = context.get('fed', {})
         if fed_data.get('fomc_day', False):
             reasons.append('FOMC_DAY')
 
-        # 2. Market closed
+        # 2. Market closed (weekends + outside 9:30-16:00 ET)
         session_data = context.get('session', {})
         if not session_data.get('market_open', True):
             reasons.append('MARKET_CLOSED')
 
-        # 3. Overnight session
-        if session_data.get('session') == 'OVERNIGHT':
-            reasons.append('OVERNIGHT')
-
-        # 4. VIX crisis
+        # 3. VIX crisis (> 50) — tail risk protection
         vix_data = context.get('vix', {})
         if vix_data.get('vix_regime') == 'CRISIS':
             reasons.append('VIX_CRISIS')
 
-        # 5. Triple witching
-        if session_data.get('triple_witching', False):
-            reasons.append('TRIPLE_WITCHING')
+        # NOTE: Removed OVERNIGHT filter — the model was trained with session
+        # features and knows overnight patterns. Pre-market moves (4-9:30 ET)
+        # are already blocked by MARKET_CLOSED.
+        # NOTE: Removed TRIPLE_WITCHING — model can handle elevated volume.
 
         no_trade = len(reasons) > 0
         return no_trade, reasons
@@ -345,6 +400,12 @@ class IndicesMLServer:
 
             if prediction.get('status') != 'OK':
                 return prediction
+
+            # Calculate ATR from OHLCV data
+            atr_value = self._calculate_atr(ohlcv)
+            sl_atr_mult = 1.25   # backtest-optimized
+            tp_atr_mult = 2.0
+            trailing_atr_mult = 1.25  # backtest-optimized
 
             # Get market context
             context = self.get_market_context()
@@ -381,6 +442,30 @@ class IndicesMLServer:
                 },
                 'timestamp': datetime.now().isoformat()
             }
+
+            # Add MLP prob if available
+            if 'mlp_prob' in prediction:
+                response['model_probs']['mlp'] = prediction['mlp_prob']
+
+            # Add ATR-based SL/TP suggestions
+            if atr_value is not None and atr_value > 0:
+                response['atr_value'] = round(atr_value, 2)
+                response['suggested_sl'] = round(sl_atr_mult * atr_value, 2)
+                response['suggested_tp'] = round(tp_atr_mult * atr_value, 2)
+                response['trailing_activation'] = round(tp_atr_mult * atr_value, 2)
+                response['trailing_distance'] = round(trailing_atr_mult * atr_value, 2)
+
+            # === PREDICTION LOGGING ===
+            logger.info(
+                f"PREDICTION {symbol}: direction={response.get('direction')}, "
+                f"confidence={response.get('direction_confidence', 0):.3f}, "
+                f"quality={response.get('trade_quality')}, "
+                f"no_trade={response.get('no_trade')} "
+                f"reasons={response.get('no_trade_reasons')}, "
+                f"session={response.get('session')}, "
+                f"vix_regime={response.get('vix_regime')}, "
+                f"market_open={response.get('market_open')}"
+            )
 
             return response
 
@@ -420,7 +505,9 @@ class IndicesMLServer:
             if data:
                 # Parse JSON request
                 request = json.loads(data.decode('utf-8').strip())
-                logger.debug(f"Request: {request}")
+                action = request.get('action', 'predict')
+                symbol = request.get('symbol', '?')
+                logger.info(f"Request: action={action}, symbol={symbol}")
 
                 # Handle request
                 response = self.handle_request(request)
@@ -428,7 +515,7 @@ class IndicesMLServer:
                 # Send response
                 response_json = json.dumps(response) + '\n'
                 client_socket.sendall(response_json.encode('utf-8'))
-                logger.debug(f"Response sent")
+                logger.info(f"Response sent: status={response.get('status')}")
 
         except Exception as e:
             logger.error(f"Error handling client: {e}")

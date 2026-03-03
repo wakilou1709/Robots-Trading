@@ -1,0 +1,20 @@
+{
+  "symbol": "EURUSD",
+  "total_trades": 2470,
+  "win_rate": 58.05668016194332,
+  "total_return_pct": 9588.424663855933,
+  "annualized_return": 136.88491916578022,
+  "sharpe_ratio": 4.649914931491622,
+  "sortino_ratio": 6.662986278871985,
+  "max_drawdown": 7.660511255261442,
+  "profit_factor": 1.7901389787465618,
+  "calmar_ratio": 17.868901252741328,
+  "expectancy": 388.19533052048337,
+  "total_commission": 132503.83999999997,
+  "total_slippage": 95295.69001067609,
+  "n_folds": 11,
+  "profitable_folds": 11,
+  "years": 5.30321697467488,
+  "final_capital": 968842.4663855932,
+  "run_date": "2026-02-26T15:13:10.586744"
+}

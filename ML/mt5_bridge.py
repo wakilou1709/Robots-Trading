@@ -134,16 +134,19 @@ def get_mt5_data():
     }
 
 def check_ml_server():
-    """Verifie si le serveur ML est en ligne"""
+    """Verifie si un serveur ML est en ligne (5555=Forex, 5557=Gold, 5559=Indices)"""
     import socket
-    try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(1)
-        result = sock.connect_ex(('127.0.0.1', 5555))
-        sock.close()
-        return result == 0
-    except Exception:
-        return False
+    for port in [5557, 5555, 5559]:
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(1)
+            result = sock.connect_ex(('127.0.0.1', port))
+            sock.close()
+            if result == 0:
+                return True
+        except Exception:
+            continue
+    return False
 
 def calculate_indicators(rates):
     """Calcule les indicateurs techniques a partir des donnees OHLCV"""
@@ -260,45 +263,67 @@ def calculate_indicators(rates):
         'price_low': float(lows[-1])
     }
 
+def get_symbol_port(symbol):
+    """Retourne le port ML et le format de requete selon le symbole"""
+    symbol_upper = symbol.upper().replace('.r', '').replace('.a', '').replace('.b', '')
+    if symbol_upper in ('XAUUSD', 'GOLD'):
+        return 5557, 'gold'    # Gold ML server - format 'data' key
+    elif symbol_upper in ('US500', 'US100', 'US30', 'DE40', 'UK100',
+                          'SP500', 'NAS100', 'DJ30', 'DAX40', 'FTSE100'):
+        return 5559, 'indices' # Indices ML server - format 'ohlcv' key
+    else:
+        return 5555, 'forex'   # Forex ML server - format 'data' key (OHLCV)
+
+
 def get_ml_prediction(symbol, mt5):
-    """Obtient une prediction du serveur ML"""
+    """Obtient une prediction du serveur ML (route vers le bon port/format)"""
     import socket
 
+    port, request_format = get_symbol_port(symbol)
+
     try:
-        # Recuperer les donnees de prix recentes
-        rates = mt5.copy_rates_from_pos(symbol, mt5.TIMEFRAME_M15, 0, 100)
-        if rates is None or len(rates) < 60:
+        # Tous les serveurs (Gold, Indices, Forex) utilisent le meme format OHLCV
+        timeframe = mt5.TIMEFRAME_H1
+        n_bars = 300
+        rates = mt5.copy_rates_from_pos(symbol, timeframe, 0, n_bars)
+        if rates is None or len(rates) < 100:
             return None
 
-        # Calculer les indicateurs
-        indicators = calculate_indicators(rates)
-
-        # Preparer la requete pour le serveur ML
-        features_list = [
-            indicators['ema_fast'], indicators['ema_medium'], indicators['ema_slow'],
-            indicators['ema_fast_prev'], indicators['ema_medium_prev'],
-            indicators['adx_value'], indicators['adx_plus_di'], indicators['adx_minus_di'],
-            indicators['rsi_value'], indicators['rsi_prev'],
-            indicators['macd_main'], indicators['macd_signal'], indicators['macd_histogram'],
-            indicators['macd_hist_prev'],
-            indicators['bb_upper'], indicators['bb_middle'], indicators['bb_lower'],
-            indicators['atr_value'],
-            indicators['price_close'], indicators['price_high'], indicators['price_low']
-        ]
-
-        request_data = {
-            'type': 'PREDICT',
-            'symbol': symbol,
-            'features': features_list
+        bars = {
+            'open': [float(r[1]) for r in rates],
+            'high': [float(r[2]) for r in rates],
+            'low': [float(r[3]) for r in rates],
+            'close': [float(r[4]) for r in rates],
+            'volume': [float(r[5]) for r in rates]
         }
 
-        # Envoyer au serveur ML
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(5)
-        sock.connect(('127.0.0.1', 5555))
+        # Nettoyer le nom du symbole (enlever suffixes broker)
+        clean_symbol = symbol.upper()
+        for suffix in ['.r', '.a', '.b', '.i', '.e', '.pro', '.raw']:
+            clean_symbol = clean_symbol.replace(suffix.upper(), '').replace(suffix, '')
 
-        # Envoyer la requete (format simple JSON)
-        request = json.dumps(request_data).encode('utf-8')
+        if request_format == 'indices':
+            # Indices server attend la cle 'ohlcv'
+            request_data = {
+                'action': 'predict',
+                'symbol': clean_symbol,
+                'ohlcv': bars
+            }
+        else:
+            # Gold et Forex servers attendent la cle 'data'
+            request_data = {
+                'action': 'predict',
+                'symbol': clean_symbol,
+                'data': bars
+            }
+
+        # Envoyer au serveur ML (gold needs longer timeout due to 12 expert modules)
+        timeout = 60 if request_format == 'gold' else 15
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(timeout)
+        sock.connect(('127.0.0.1', port))
+
+        request = json.dumps(request_data).encode('utf-8') + b'\n'
         sock.sendall(request)
 
         # Recevoir la reponse
@@ -308,26 +333,34 @@ def get_ml_prediction(symbol, mt5):
             if not chunk:
                 break
             response_data += chunk
-            if b'}' in chunk:
+            if b'\n' in chunk or b'}' in chunk:
                 break
 
         sock.close()
 
         if response_data:
-            result = json.loads(response_data.decode('utf-8'))
+            result = json.loads(response_data.decode('utf-8').strip())
             if result.get('status') == 'OK':
-                # Nettoie les valeurs NaN pour eviter les erreurs JSON
-                confidence = result.get('confidence', 0)
+                # Normaliser la reponse (formats differents selon serveur)
+                confidence = result.get('direction_confidence',
+                             result.get('confidence', 0))
                 if confidence != confidence:  # NaN check
                     confidence = 0.5
+                direction = result.get('direction',
+                            result.get('prediction', 'HOLD'))
                 return {
                     'symbol': symbol,
-                    'prediction': result.get('prediction', 'HOLD'),
+                    'prediction': direction,
                     'confidence': confidence,
+                    'quality': result.get('trade_quality',
+                               result.get('quality_score', 0)),
+                    'no_trade': result.get('no_trade', False),
+                    'regime': result.get('regime',
+                              result.get('vix_regime', '')),
                     'timestamp': datetime.now().isoformat()
                 }
     except Exception as e:
-        logger.debug(f"ML prediction error for {symbol}: {e}")
+        logger.warning(f"ML prediction error for {symbol} (port {port}): {e}")
 
     return None
 
@@ -372,7 +405,14 @@ def main():
     print("Appuyez sur Ctrl+C pour arreter.\n")
 
     # Symboles a surveiller pour les predictions
-    symbols_to_watch = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD']
+    symbols_to_watch = [
+        # Forex (port 5555)
+        'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD',
+        # Gold (port 5557)
+        'XAUUSD',
+        # Indices (port 5559)
+        'US500', 'US30', 'DE40', 'UK100'
+    ]
     last_prediction_time = 0
     prediction_interval = 30  # Predictions toutes les 30 secondes
 

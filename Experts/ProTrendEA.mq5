@@ -44,10 +44,10 @@ input int      InpMinConfluenceScore = 50;     // Score minimum pour entrer
 //+------------------------------------------------------------------+
 input group "=== RISQUE ==="
 input double   InpRiskPercent = 1.0;           // % du capital par trade (pros: 0.5-1%)
-input double   InpSL_ATR_Mult = 2.0;           // Multiplicateur SL (ATR)
-input double   InpTP_ATR_Mult = 4.0;           // Multiplicateur TP (ATR) - min 1:2 RR
+input double   InpSL_ATR_Mult = 1.25;          // Multiplicateur SL (ATR) (backtest-optimized)
+input double   InpTP_ATR_Mult = 2.0;           // Multiplicateur TP (ATR) (backtest-optimized)
 input bool     InpUseTrailingStop = true;      // Activer trailing stop
-input int      InpMaxOpenTrades = 3;           // Positions max simultanées (pros: 2-3)
+input int      InpMaxOpenTrades = 2;           // Positions max simultanées (aligned with server)
 input double   InpMaxDailyLoss = 3.0;          // Perte max journalière (%) (pros: 2-3%)
 input double   InpMaxDrawdown = 10.0;          // Drawdown max (%) (pros: 10%)
 
@@ -86,10 +86,10 @@ input group "=== PAIRES ==="
 input bool     InpTradeEURUSD = true;             // Trader EURUSD
 input bool     InpTradeGBPUSD = true;             // Trader GBPUSD
 input bool     InpTradeUSDJPY = true;             // Trader USDJPY
-input bool     InpTradeUSDCHF = true;             // Trader USDCHF
+input bool     InpTradeUSDCHF = false;            // Trader USDCHF (no WF model trained)
 input bool     InpTradeAUDUSD = true;             // Trader AUDUSD
 input bool     InpTradeUSDCAD = true;             // Trader USDCAD
-input bool     InpTradeNZDUSD = true;             // Trader NZDUSD
+input bool     InpTradeNZDUSD = false;            // Trader NZDUSD (no WF model trained)
 
 //+------------------------------------------------------------------+
 //| Inputs - Intelligence Artificielle                                |

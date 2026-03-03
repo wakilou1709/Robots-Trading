@@ -2,10 +2,13 @@
 Gold ML Server
 Professional Gold Trading AI Server for MT5
 
+Uses walk-forward trained models (WalkForwardPredictor) for production predictions.
 Port: 5557 (dedicated for Gold)
 Protocol: TCP Socket with JSON messages
 """
 
+import csv
+import os
 import socket
 import json
 import threading
@@ -15,18 +18,17 @@ from pathlib import Path
 from typing import Dict, Any, Optional
 import numpy as np
 import pandas as pd
+import requests
 
 # Local imports
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 
 try:
-    from train_gold_models import GoldPredictor
-    from gold_feature_engine import GoldFeatureEngine
+    from gold_predictor_wf import WalkForwardPredictor
     from gold_collectors import GoldSessionCollector, GoldSeasonalCollector
 except ImportError:
-    from .train_gold_models import GoldPredictor
-    from .gold_feature_engine import GoldFeatureEngine
+    from .gold_predictor_wf import WalkForwardPredictor
     from .gold_collectors import GoldSessionCollector, GoldSeasonalCollector
 
 logging.basicConfig(
@@ -48,6 +50,9 @@ class GoldMLServer:
     - Confidence-based position sizing
     """
 
+    # Confidence threshold matching walk-forward backtest config
+    CONFIDENCE_THRESHOLD = 0.55
+
     def __init__(self, host: str = '127.0.0.1', port: int = 5557):
         """
         Initialize Gold ML Server
@@ -61,14 +66,19 @@ class GoldMLServer:
         self.socket = None
         self.running = False
 
-        # Load predictor
-        logger.info("Loading Gold ML models...")
+        # Load FRED API key
+        fred_key = os.environ.get('FRED_API_KEY')
+        if fred_key and fred_key == 'your_fred_api_key_here':
+            fred_key = None
+
+        # Load walk-forward predictor
+        logger.info("Loading Walk-Forward Gold ML models...")
         try:
-            self.predictor = GoldPredictor()
+            self.predictor = WalkForwardPredictor(fred_api_key=fred_key)
             self.models_loaded = True
-            logger.info("Gold models loaded successfully")
+            logger.info("Walk-forward Gold models loaded successfully")
         except Exception as e:
-            logger.error(f"Failed to load Gold models: {e}")
+            logger.error(f"Failed to load Walk-Forward Gold models: {e}")
             self.predictor = None
             self.models_loaded = False
 
@@ -79,6 +89,11 @@ class GoldMLServer:
         # Price data buffer
         self.price_buffer = {}
         self.buffer_size = 300  # Keep last 300 bars
+
+        # Signal logging
+        self.signal_log_path = Path(__file__).parent.parent.parent.parent / "paper_trading" / "gold_signals.csv"
+        self.signal_log_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_signal_log()
 
         # Statistics
         self.stats = {
@@ -139,39 +154,73 @@ class GoldMLServer:
         logger.info("Gold ML Server stopped")
 
     def _handle_client(self, client_socket: socket.socket, address):
-        """Handle client connection"""
+        """Handle client connection with robust TCP buffering."""
         try:
+            client_socket.settimeout(30)
             while self.running:
-                # Receive data
-                data = client_socket.recv(65536)
-                if not data:
-                    break
+                # Buffer incoming data until we have a complete JSON object
+                buffer = b''
+                while True:
+                    try:
+                        chunk = client_socket.recv(65536)
+                    except socket.timeout:
+                        break
+                    if not chunk:
+                        break
+                    buffer += chunk
+
+                    # Try to parse as JSON - if successful, we have a complete message
+                    try:
+                        decoded = buffer.decode('utf-8').strip()
+                        if not decoded:
+                            continue
+                        # Find the first complete JSON object (handle trailing data)
+                        # MQL5 sockets may send null bytes or extra data after JSON
+                        end = decoded.rfind('}')
+                        if end == -1:
+                            continue  # No closing brace yet, keep reading
+                        json_str = decoded[:end + 1]
+                        request = json.loads(json_str)
+                        break  # Successfully parsed
+                    except (json.JSONDecodeError, UnicodeDecodeError):
+                        # Incomplete data, keep reading
+                        if len(buffer) > 500000:  # Safety limit: 500KB
+                            logger.error(f"Buffer too large ({len(buffer)} bytes), dropping")
+                            break
+                        continue
+
+                if not buffer:
+                    break  # Client disconnected
 
                 self.stats['requests'] += 1
 
                 try:
-                    # Parse request
-                    request = json.loads(data.decode('utf-8'))
-
                     # Process request
                     response = self._process_request(request)
 
                     # Send response
                     response_json = json.dumps(response)
-                    client_socket.send(response_json.encode('utf-8'))
+                    client_socket.sendall(response_json.encode('utf-8'))
 
                 except json.JSONDecodeError as e:
                     logger.error(f"JSON decode error: {e}")
                     error_response = {"status": "ERROR", "message": str(e)}
-                    client_socket.send(json.dumps(error_response).encode('utf-8'))
+                    client_socket.sendall(json.dumps(error_response).encode('utf-8'))
+                    self.stats['errors'] += 1
+                except Exception as e:
+                    logger.error(f"Request processing error: {e}")
+                    error_response = {"status": "ERROR", "message": str(e)}
+                    client_socket.sendall(json.dumps(error_response).encode('utf-8'))
                     self.stats['errors'] += 1
 
+                break  # One request per connection (EA reconnects each time)
+
         except Exception as e:
-            logger.error(f"Client handler error: {e}")
+            if self.running:
+                logger.error(f"Client handler error: {e}")
             self.stats['errors'] += 1
         finally:
             client_socket.close()
-            logger.info(f"Connection closed: {address}")
 
     def _process_request(self, request: Dict[str, Any]) -> Dict[str, Any]:
         """
@@ -217,7 +266,7 @@ class GoldMLServer:
         return {"status": "ERROR", "message": f"Unknown action: {action}"}
 
     def _make_prediction(self, request: Dict[str, Any]) -> Dict[str, Any]:
-        """Make trading prediction"""
+        """Make trading prediction using walk-forward models."""
         if not self.models_loaded:
             return {
                 "status": "ERROR",
@@ -246,31 +295,43 @@ class GoldMLServer:
                     "no_trade": True
                 }
 
-            # Add time index
+            # Add time index (required for session/time features)
             if 'time' in data:
                 df.index = pd.to_datetime(data['time'], unit='s')
+            else:
+                # Generate synthetic hourly DatetimeIndex ending at current time
+                from datetime import datetime, timedelta
+                now = datetime.utcnow().replace(minute=0, second=0, microsecond=0)
+                idx = pd.date_range(end=now, periods=len(df), freq='h')
+                df.index = idx
 
-            # Get prediction from model
+            # Get prediction from walk-forward predictor
             prediction = self.predictor.predict(df)
 
             # Get session info
             session_info = self.session_collector.get_session_features()
             seasonal_info = self.seasonal_collector.get_seasonal_features()
 
-            # Calculate NO_TRADE conditions
+            # Calculate NO_TRADE conditions (server-side filters on top of model)
             no_trade, no_trade_reasons = self._check_no_trade_conditions(
                 prediction, session_info, seasonal_info, spread, df
             )
 
-            # Calculate trade quality score
-            quality_score = self._calculate_quality_score(
-                prediction, session_info, seasonal_info, spread
-            )
+            # Quality score from walk-forward formula (meta-model already handled in predictor)
+            quality_score = prediction.get('quality_score', 0)
+
+            # Map direction for EA compatibility (BUY/SELL/HOLD -> BULLISH/BEARISH/HOLD)
+            direction = prediction['direction']
+            ea_direction = direction
+            if direction == "BUY":
+                ea_direction = "BULLISH"
+            elif direction == "SELL":
+                ea_direction = "BEARISH"
 
             # Build response
             response = {
                 "status": "OK",
-                "direction": prediction['direction'],
+                "direction": ea_direction,
                 "confidence": round(prediction['confidence'], 4),
                 "bullish_prob": round(prediction['bullish_probability'], 4),
                 "bearish_prob": round(prediction['bearish_probability'], 4),
@@ -278,6 +339,7 @@ class GoldMLServer:
                 "no_trade": no_trade,
                 "no_trade_reasons": no_trade_reasons,
                 "quality_score": quality_score,
+                "regime": prediction.get('regime', 'UNKNOWN'),
                 "session": {
                     "london_open": session_info.get('gold_london_session', 0),
                     "ny_open": session_info.get('gold_ny_session', 0),
@@ -297,13 +359,25 @@ class GoldMLServer:
             if no_trade:
                 self.stats['no_trade_signals'] += 1
 
-            logger.info(f"Prediction: {prediction['direction']} ({prediction['confidence']:.2%}) | "
-                       f"Quality: {quality_score} | NoTrade: {no_trade}")
+            # Log signal for paper trading analysis
+            current_price = float(df['close'].iloc[-1]) if len(df) > 0 else 0.0
+            self._log_signal(prediction, current_price, no_trade, no_trade_reasons, quality_score)
+
+            # Push prediction to dashboard for real-time display
+            self._push_to_dashboard(response, current_price)
+
+            logger.info(
+                f"Prediction: {ea_direction} ({prediction['confidence']:.2%}) | "
+                f"Quality: {quality_score} | Regime: {prediction.get('regime')} | "
+                f"NoTrade: {no_trade}"
+            )
 
             return response
 
         except Exception as e:
             logger.error(f"Prediction error: {e}")
+            import traceback
+            traceback.print_exc()
             self.stats['errors'] += 1
             return {
                 "status": "ERROR",
@@ -315,128 +389,105 @@ class GoldMLServer:
                                     seasonal: Dict, spread: float,
                                     df: pd.DataFrame) -> tuple:
         """
-        Check if we should avoid trading
+        Check if we should avoid trading.
+        NOTE: The predictor already handles confidence threshold and meta-model
+        rejection internally (returns HOLD). We only add SERVER-SIDE filters
+        here for conditions the model wasn't trained on.
 
         Returns:
             Tuple of (no_trade: bool, reasons: list)
         """
         reasons = []
 
-        # 1. Low confidence
-        if prediction['confidence'] < 0.55:
-            reasons.append("LOW_CONFIDENCE")
+        # 1. Model already decided HOLD (confidence below threshold or meta-reject)
+        # This is the predictor's decision — respect it.
+        if prediction['direction'] == "HOLD":
+            reasons.append("MODEL_HOLD")
 
-        # 2. Unfavorable session (Asian session for Gold)
-        asian_session = session.get('gold_asia_session', 0)
-        if asian_session and not session.get('gold_london_session', 0):
-            reasons.append("ASIAN_SESSION")
-
-        # 3. High spread (> 4 points for Gold)
-        if spread > 4.0:
+        # 2. High spread (> 5 points for Gold — only in live, not in model)
+        if spread > 5.0:
             reasons.append("HIGH_SPREAD")
 
-        # 4. Near London Fix (high volatility period)
-        if session.get('gold_london_fix_am', 0) or session.get('gold_london_fix_pm', 0):
-            # Don't trade during the fix itself
-            reasons.append("LONDON_FIX_ACTIVE")
-
-        # 5. Extreme volatility (ATR spike)
+        # 3. Extreme volatility (ATR spike > 3x average — crash protection)
         if len(df) > 14:
             current_atr = self._calculate_atr(df, 14).iloc[-1]
             avg_atr = self._calculate_atr(df, 14).rolling(100).mean().iloc[-1]
-            if current_atr > 2.5 * avg_atr:
-                reasons.append("EXTREME_VOLATILITY")
+            if not pd.isna(current_atr) and not pd.isna(avg_atr) and avg_atr > 0:
+                if current_atr > 3.0 * avg_atr:
+                    reasons.append("EXTREME_VOLATILITY")
 
-        # 6. Conflicting model signals
-        model_preds = prediction.get('model_predictions', {})
-        if model_preds:
-            bullish_votes = sum(1 for p in model_preds.values() if p > 0.5)
-            if bullish_votes == 2:  # 2 bullish, 2 bearish = conflict
-                reasons.append("CONFLICTING_SIGNALS")
-
-        # 7. Weekend approaching (Friday after 20:00)
-        now = datetime.now()
+        # 4. Weekend approaching (Friday after 20:00 UTC)
+        now = datetime.utcnow()
         if now.weekday() == 4 and now.hour >= 20:
             reasons.append("WEEKEND_APPROACHING")
+
+        # NOTE: Removed ASIAN_SESSION filter — the model was trained WITH session
+        # features and already knows Asian session patterns. Double-filtering
+        # suppresses valid Asian breakout signals.
+        # NOTE: Removed META_MODEL_REJECT — already handled by predictor (HOLD).
+        # NOTE: Removed LONDON_FIX_ACTIVE — model was trained on this data.
 
         no_trade = len(reasons) > 0
         return no_trade, reasons
 
-    def _calculate_quality_score(self, prediction: Dict, session: Dict,
-                                  seasonal: Dict, spread: float) -> int:
-        """
-        Calculate trade quality score (0-100)
+    def _init_signal_log(self):
+        """Initialize signal log CSV with header if it doesn't exist."""
+        if not self.signal_log_path.exists():
+            with open(self.signal_log_path, 'w', newline='') as f:
+                writer = csv.writer(f)
+                writer.writerow([
+                    'timestamp', 'price', 'direction', 'confidence',
+                    'quality_score', 'regime', 'meta_reject',
+                    'no_trade', 'no_trade_reasons',
+                    'xgb_prob', 'lgb_prob', 'rf_prob', 'gb_prob'
+                ])
 
-        Components:
-        - Confidence: 0-40 points
-        - Session quality: 0-25 points
-        - Model agreement: 0-20 points
-        - Spread: 0-10 points
-        - Seasonal: 0-5 points
-        """
-        score = 0
+    def _log_signal(self, prediction: Dict, price: float,
+                    no_trade: bool, no_trade_reasons: list,
+                    quality_score: int):
+        """Append signal to CSV log for paper trading analysis."""
+        try:
+            model_preds = prediction.get('model_predictions', {})
+            with open(self.signal_log_path, 'a', newline='') as f:
+                writer = csv.writer(f)
+                writer.writerow([
+                    datetime.now().isoformat(),
+                    round(price, 2),
+                    prediction['direction'],
+                    round(prediction['confidence'], 4),
+                    quality_score,
+                    prediction.get('regime', ''),
+                    prediction.get('meta_reject', False),
+                    no_trade,
+                    '|'.join(no_trade_reasons) if no_trade_reasons else '',
+                    round(model_preds.get('xgboost', 0), 4),
+                    round(model_preds.get('lightgbm', 0), 4),
+                    round(model_preds.get('random_forest', 0), 4),
+                    round(model_preds.get('gradient_boosting', 0), 4),
+                ])
+        except Exception as e:
+            logger.error(f"Failed to log signal: {e}")
 
-        # 1. Confidence (0-40 points)
-        conf = prediction['confidence']
-        if conf >= 0.70:
-            score += 40
-        elif conf >= 0.65:
-            score += 35
-        elif conf >= 0.60:
-            score += 30
-        elif conf >= 0.55:
-            score += 20
-        else:
-            score += int(conf * 30)
-
-        # 2. Session quality (0-25 points)
-        if session.get('gold_london_session', 0) and session.get('gold_ny_session', 0):
-            score += 25  # London-NY overlap = best
-        elif session.get('gold_london_session', 0):
-            score += 20
-        elif session.get('gold_ny_session', 0):
-            score += 18
-        elif session.get('gold_comex_active', 0):
-            score += 15
-        else:
-            score += 5  # Asian session
-
-        # 3. Model agreement (0-20 points)
-        model_preds = prediction.get('model_predictions', {})
-        if model_preds:
-            direction = prediction['direction']
-            threshold = 0.5
-            if direction == "BULLISH":
-                agreeing = sum(1 for p in model_preds.values() if p > threshold)
-            else:
-                agreeing = sum(1 for p in model_preds.values() if p <= threshold)
-
-            if agreeing == 4:
-                score += 20
-            elif agreeing == 3:
-                score += 15
-            else:
-                score += 5
-
-        # 4. Spread (0-10 points)
-        if spread <= 2.0:
-            score += 10
-        elif spread <= 3.0:
-            score += 7
-        elif spread <= 4.0:
-            score += 4
-        else:
-            score += 0
-
-        # 5. Seasonal (0-5 points)
-        if seasonal.get('gold_seasonal_bullish', 0):
-            if prediction['direction'] == "BULLISH":
-                score += 5
-        else:
-            if prediction['direction'] == "BEARISH":
-                score += 5
-
-        return min(100, score)
+    def _push_to_dashboard(self, response: Dict, price: float):
+        """Push prediction to dashboard for real-time display."""
+        try:
+            dashboard_data = {
+                'direction': response.get('direction', 'HOLD'),
+                'confidence': response.get('confidence', 0),
+                'quality_score': response.get('quality_score', 0),
+                'regime': response.get('regime', ''),
+                'no_trade': response.get('no_trade', False),
+                'no_trade_reasons': response.get('no_trade_reasons', []),
+                'price': price,
+                'timestamp': response.get('timestamp', datetime.now().isoformat()),
+            }
+            requests.post(
+                'http://localhost:5000/api/gold/prediction',
+                json=dashboard_data,
+                timeout=2
+            )
+        except Exception:
+            pass  # Dashboard may not be running
 
     def _calculate_atr(self, df: pd.DataFrame, period: int = 14) -> pd.Series:
         """Calculate ATR"""

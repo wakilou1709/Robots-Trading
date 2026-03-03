@@ -1,0 +1,20 @@
+{
+  "symbol": "USDCAD",
+  "total_trades": 2317,
+  "win_rate": 57.488131204143286,
+  "total_return_pct": 6615.246968746159,
+  "annualized_return": 121.06478288118079,
+  "sharpe_ratio": 4.550082270317862,
+  "sortino_ratio": 6.782532201966305,
+  "max_drawdown": 8.842880675370719,
+  "profit_factor": 1.6030791192011877,
+  "calmar_ratio": 13.69064983748697,
+  "expectancy": 285.50914841373066,
+  "total_commission": 112211.68000000002,
+  "total_slippage": 110465.88390564472,
+  "n_folds": 11,
+  "profitable_folds": 11,
+  "years": 5.30321697467488,
+  "final_capital": 671524.6968746159,
+  "run_date": "2026-03-02T23:54:18.588805"
+}

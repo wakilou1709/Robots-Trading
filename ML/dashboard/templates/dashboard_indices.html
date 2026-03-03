@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Indices Trading Dashboard - US500, US100, DAX</title>
+    <title>Indices Trading - Live MT5 Dashboard</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -17,6 +17,8 @@
             --accent-green-light: #34d399;
             --accent-red: #ef4444;
             --accent-blue: #3b82f6;
+            --accent-yellow: #f59e0b;
+            --accent-purple: #8b5cf6;
             --text-primary: #f9fafb;
             --text-secondary: #9ca3af;
             --border-color: #374151;
@@ -27,6 +29,7 @@
             background: var(--bg-primary);
             color: var(--text-primary);
             min-height: 100vh;
+            margin: 0;
         }
 
         .header {
@@ -57,89 +60,70 @@
 
         .main-container {
             padding: 1.5rem;
-            max-width: 1800px;
+            max-width: 1920px;
             margin: 0 auto;
         }
 
-        .indices-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 1rem;
-            margin-bottom: 1.5rem;
-        }
-
-        .index-card {
+        /* Status bar */
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+            padding: 0.6rem 1.25rem;
             background: var(--bg-secondary);
             border: 1px solid var(--border-color);
             border-radius: 0.75rem;
-            padding: 1.25rem;
-            cursor: pointer;
-            transition: all 0.2s;
+            margin-bottom: 1.25rem;
+            font-size: 0.85rem;
         }
 
-        .index-card:hover {
-            transform: translateY(-2px);
-            border-color: var(--accent-green);
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
         }
 
-        .index-card.active {
-            border-color: var(--accent-green);
-            box-shadow: 0 0 20px rgba(16, 185, 129, 0.2);
+        .status-dot.online { background: var(--accent-green); box-shadow: 0 0 6px var(--accent-green); }
+        .status-dot.offline { background: var(--accent-red); }
+
+        /* KPI Cards */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 1rem;
+            margin-bottom: 1.25rem;
         }
 
-        .index-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 1rem;
+        .kpi-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 0.75rem;
+            padding: 1rem 1.25rem;
+            text-align: center;
         }
 
-        .index-name {
-            font-size: 1.25rem;
-            font-weight: 700;
+        .kpi-label {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.4rem;
         }
 
-        .index-flag {
+        .kpi-value {
             font-size: 1.5rem;
-        }
-
-        .index-price {
-            font-size: 2rem;
             font-weight: 700;
             font-family: 'Courier New', monospace;
         }
 
-        .index-change {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            font-size: 1rem;
-        }
-
-        .index-stats {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 0.75rem;
-            margin-top: 1rem;
-            padding-top: 1rem;
-            border-top: 1px solid var(--border-color);
-        }
-
-        .index-stat {
-            text-align: center;
-        }
-
-        .index-stat-label {
-            font-size: 0.7rem;
+        .kpi-sub {
+            font-size: 0.75rem;
             color: var(--text-secondary);
-            text-transform: uppercase;
+            margin-top: 0.2rem;
         }
 
-        .index-stat-value {
-            font-size: 1rem;
-            font-weight: 600;
-        }
-
+        /* Card */
         .card {
             background: var(--bg-secondary);
             border: 1px solid var(--border-color);
@@ -148,102 +132,99 @@
         }
 
         .card-header {
-            padding: 1rem 1.25rem;
+            padding: 0.75rem 1.25rem;
             border-bottom: 1px solid var(--border-color);
             font-weight: 600;
             display: flex;
             align-items: center;
             gap: 0.5rem;
+            font-size: 0.95rem;
         }
 
-        .card-header i {
-            color: var(--accent-green);
-        }
+        .card-header i { color: var(--accent-green); }
 
-        .card-body {
-            padding: 1.25rem;
-        }
+        .card-body { padding: 1.25rem; }
 
-        .vix-meter {
-            background: var(--bg-tertiary);
-            border-radius: 0.5rem;
-            padding: 1.25rem;
-            text-align: center;
-        }
-
-        .vix-value {
-            font-size: 3rem;
-            font-weight: 700;
-        }
-
-        .vix-low { color: var(--accent-green); }
-        .vix-medium { color: #f59e0b; }
-        .vix-high { color: var(--accent-red); }
-
-        .vix-bar {
-            height: 8px;
-            background: linear-gradient(to right, var(--accent-green), #f59e0b, var(--accent-red));
-            border-radius: 4px;
-            margin-top: 1rem;
-            position: relative;
-        }
-
-        .vix-marker {
-            width: 16px;
-            height: 16px;
-            background: white;
-            border-radius: 50%;
-            position: absolute;
-            top: -4px;
-            transform: translateX(-50%);
-            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
-        }
-
-        .session-timeline {
-            display: flex;
-            gap: 0.5rem;
-            padding: 1rem 0;
-        }
-
-        .session-block {
-            flex: 1;
-            padding: 0.75rem;
-            border-radius: 0.375rem;
-            text-align: center;
-            font-size: 0.75rem;
-        }
-
-        .session-active {
-            background: rgba(16, 185, 129, 0.2);
-            border: 1px solid var(--accent-green);
-        }
-
-        .session-inactive {
-            background: var(--bg-tertiary);
-            border: 1px solid var(--border-color);
-            opacity: 0.5;
-        }
-
-        .prediction-panel {
+        /* 2-column layout */
+        .content-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            grid-template-columns: 1fr 1fr;
             gap: 1rem;
         }
 
-        .prediction-card {
+        /* Positions table */
+        .pos-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+        }
+
+        .pos-table th {
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.7rem;
+            letter-spacing: 0.05em;
+            padding: 0.6rem 0.5rem;
+            text-align: left;
+        }
+
+        .pos-table td {
+            padding: 0.55rem 0.5rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .pos-table tr:hover { background: rgba(16, 185, 129, 0.05); }
+
+        .text-profit { color: var(--accent-green); }
+        .text-loss { color: var(--accent-red); }
+
+        .badge-buy {
+            background: rgba(16, 185, 129, 0.2);
+            color: var(--accent-green);
+            padding: 0.15rem 0.5rem;
+            border-radius: 0.25rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .badge-sell {
+            background: rgba(239, 68, 68, 0.2);
+            color: var(--accent-red);
+            padding: 0.15rem 0.5rem;
+            border-radius: 0.25rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 2rem;
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+        }
+
+        .empty-state i {
+            font-size: 2rem;
+            margin-bottom: 0.75rem;
+            display: block;
+            opacity: 0.5;
+        }
+
+        /* Prediction panel */
+        .prediction-box {
             background: var(--bg-tertiary);
             border-radius: 0.5rem;
             padding: 1rem;
             text-align: center;
+            margin-bottom: 0.75rem;
         }
 
         .prediction-direction {
             font-size: 2rem;
-            margin-bottom: 0.5rem;
+            font-weight: 700;
         }
-
-        .prediction-bullish { color: var(--accent-green); }
-        .prediction-bearish { color: var(--accent-red); }
 
         .confidence-bar {
             height: 6px;
@@ -255,68 +236,15 @@
 
         .confidence-fill {
             height: 100%;
-            background: var(--accent-green);
             border-radius: 3px;
         }
 
-        .market-calendar {
-            max-height: 200px;
-            overflow-y: auto;
+        /* P&L chart */
+        .pnl-chart-container {
+            height: 200px;
         }
 
-        .calendar-item {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            padding: 0.75rem;
-            border-bottom: 1px solid var(--border-color);
-        }
-
-        .calendar-time {
-            font-size: 0.875rem;
-            color: var(--text-secondary);
-            min-width: 50px;
-        }
-
-        .calendar-impact {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-        }
-
-        .impact-high { background: var(--accent-red); }
-        .impact-medium { background: #f59e0b; }
-        .impact-low { background: var(--accent-green); }
-
-        .text-profit { color: var(--accent-green); }
-        .text-loss { color: var(--accent-red); }
-
-        .btn-indices {
-            background: linear-gradient(135deg, var(--accent-green), var(--accent-green-light));
-            color: white;
-            border: none;
-            padding: 0.5rem 1rem;
-            border-radius: 0.375rem;
-            font-weight: 600;
-            cursor: pointer;
-        }
-
-        .earnings-badge {
-            background: rgba(245, 158, 11, 0.2);
-            color: #f59e0b;
-            padding: 0.25rem 0.5rem;
-            border-radius: 0.25rem;
-            font-size: 0.75rem;
-        }
-
-        .fomc-badge {
-            background: rgba(239, 68, 68, 0.2);
-            color: var(--accent-red);
-            padding: 0.25rem 0.5rem;
-            border-radius: 0.25rem;
-            font-size: 0.75rem;
-        }
-
+        /* Nav */
         .nav-link-custom {
             color: var(--text-secondary);
             text-decoration: none;
@@ -336,6 +264,15 @@
             color: var(--accent-green);
             background: rgba(16, 185, 129, 0.15);
         }
+
+        @media (max-width: 1200px) {
+            .kpi-grid { grid-template-columns: repeat(3, 1fr); }
+            .content-grid { grid-template-columns: 1fr; }
+        }
+
+        @media (max-width: 768px) {
+            .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+        }
     </style>
 </head>
 <body>
@@ -343,10 +280,9 @@
         <div class="d-flex justify-content-between align-items-center">
             <div class="header-title">
                 <div class="indices-icon"><i class="fas fa-chart-bar"></i></div>
-                Indices Trading System
+                Indices Trading - Live MT5
             </div>
             <div class="d-flex align-items-center gap-3">
-                <!-- Navigation -->
                 <a href="/unified" class="nav-link-custom">
                     <i class="fas fa-satellite-dish me-1"></i> Command
                 </a>
@@ -365,389 +301,532 @@
                 <a href="/indices" class="nav-link-custom active">
                     <i class="fas fa-chart-bar me-1"></i> Indices
                 </a>
-                <span class="earnings-badge" id="earningsBadge" style="display: none;">
-                    <i class="fas fa-calendar"></i> Earnings Week
-                </span>
-                <span class="fomc-badge" id="fomcBadge" style="display: none;">
-                    <i class="fas fa-landmark"></i> FOMC Week
-                </span>
                 <span class="text-secondary" id="currentTime"></span>
             </div>
         </div>
     </header>
 
+    <!-- Status bar -->
     <div class="main-container">
-        <!-- Indices Cards -->
-        <div class="indices-grid">
-            <div class="index-card active" data-symbol="US500">
-                <div class="index-header">
-                    <div class="index-name">US500</div>
-                    <div class="index-flag">US</div>
-                </div>
-                <div class="index-price" id="us500-price">5,234.50</div>
-                <div class="index-change text-profit" id="us500-change">
-                    <i class="fas fa-arrow-up"></i> +45.30 (+0.87%)
-                </div>
-                <div class="index-stats">
-                    <div class="index-stat">
-                        <div class="index-stat-label">Precision</div>
-                        <div class="index-stat-value">84.53%</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">Trades</div>
-                        <div class="index-stat-value" id="us500-trades">3</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">P&L</div>
-                        <div class="index-stat-value text-profit" id="us500-pnl">+$420</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">Win Rate</div>
-                        <div class="index-stat-value" id="us500-winrate">100%</div>
-                    </div>
-                </div>
+        <div class="status-bar">
+            <div>
+                <span class="status-dot offline" id="mt5StatusDot"></span>
+                <span id="mt5Status">MT5: En attente...</span>
             </div>
-
-            <div class="index-card" data-symbol="US100">
-                <div class="index-header">
-                    <div class="index-name">US100</div>
-                    <div class="index-flag">US</div>
-                </div>
-                <div class="index-price" id="us100-price">18,456.25</div>
-                <div class="index-change text-profit" id="us100-change">
-                    <i class="fas fa-arrow-up"></i> +125.80 (+0.69%)
-                </div>
-                <div class="index-stats">
-                    <div class="index-stat">
-                        <div class="index-stat-label">Precision</div>
-                        <div class="index-stat-value">77.49%</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">Trades</div>
-                        <div class="index-stat-value" id="us100-trades">2</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">P&L</div>
-                        <div class="index-stat-value text-profit" id="us100-pnl">+$280</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">Win Rate</div>
-                        <div class="index-stat-value" id="us100-winrate">100%</div>
-                    </div>
-                </div>
+            <div>
+                <span class="status-dot offline" id="mlStatusDot"></span>
+                <span id="mlStatus">ML Server: En attente...</span>
             </div>
-
-            <div class="index-card" data-symbol="US30">
-                <div class="index-header">
-                    <div class="index-name">US30</div>
-                    <div class="index-flag">US</div>
-                </div>
-                <div class="index-price" id="us30-price">39,125.00</div>
-                <div class="index-change text-profit" id="us30-change">
-                    <i class="fas fa-arrow-up"></i> +185.50 (+0.48%)
-                </div>
-                <div class="index-stats">
-                    <div class="index-stat">
-                        <div class="index-stat-label">Precision</div>
-                        <div class="index-stat-value">85.68%</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">Trades</div>
-                        <div class="index-stat-value" id="us30-trades">4</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">P&L</div>
-                        <div class="index-stat-value text-profit" id="us30-pnl">+$550</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">Win Rate</div>
-                        <div class="index-stat-value" id="us30-winrate">75%</div>
-                    </div>
-                </div>
+            <div style="color:var(--text-secondary);">
+                Magic: 559559 | Port: 5559
             </div>
-
-            <div class="index-card" data-symbol="DE40">
-                <div class="index-header">
-                    <div class="index-name">DE40</div>
-                    <div class="index-flag">DE</div>
-                </div>
-                <div class="index-price" id="de40-price">17,845.30</div>
-                <div class="index-change text-loss" id="de40-change">
-                    <i class="fas fa-arrow-down"></i> -32.50 (-0.18%)
-                </div>
-                <div class="index-stats">
-                    <div class="index-stat">
-                        <div class="index-stat-label">Precision</div>
-                        <div class="index-stat-value">80.96%</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">Trades</div>
-                        <div class="index-stat-value" id="de40-trades">2</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">P&L</div>
-                        <div class="index-stat-value text-profit" id="de40-pnl">+$180</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">Win Rate</div>
-                        <div class="index-stat-value" id="de40-winrate">100%</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="index-card" data-symbol="UK100">
-                <div class="index-header">
-                    <div class="index-name">UK100</div>
-                    <div class="index-flag">UK</div>
-                </div>
-                <div class="index-price" id="uk100-price">7,895.40</div>
-                <div class="index-change text-profit" id="uk100-change">
-                    <i class="fas fa-arrow-up"></i> +18.20 (+0.23%)
-                </div>
-                <div class="index-stats">
-                    <div class="index-stat">
-                        <div class="index-stat-label">Precision</div>
-                        <div class="index-stat-value">78.63%</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">Trades</div>
-                        <div class="index-stat-value" id="uk100-trades">1</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">P&L</div>
-                        <div class="index-stat-value text-profit" id="uk100-pnl">+$95</div>
-                    </div>
-                    <div class="index-stat">
-                        <div class="index-stat-label">Win Rate</div>
-                        <div class="index-stat-value" id="uk100-winrate">100%</div>
-                    </div>
-                </div>
+            <div style="margin-left:auto; color:var(--text-secondary);">
+                Derniere MAJ: <span id="lastUpdate">--</span>
             </div>
         </div>
 
-        <div class="row">
-            <!-- VIX & Market Context -->
-            <div class="col-lg-4">
-                <div class="card">
-                    <div class="card-header">
-                        <i class="fas fa-bolt"></i> VIX - Indice de Volatilite
-                    </div>
-                    <div class="card-body">
-                        <div class="vix-meter">
-                            <div class="vix-value vix-low" id="vixValue">18.5</div>
-                            <div class="text-secondary">Fear & Greed Index</div>
-                            <div class="vix-bar">
-                                <div class="vix-marker" style="left: 28%;" id="vixMarker"></div>
-                            </div>
-                            <div class="d-flex justify-content-between mt-2 text-secondary" style="font-size: 0.75rem;">
-                                <span>Greedy (10)</span>
-                                <span>Neutral (20)</span>
-                                <span>Fear (40+)</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-header">
-                        <i class="fas fa-clock"></i> Sessions
-                    </div>
-                    <div class="card-body">
-                        <div class="session-timeline">
-                            <div class="session-block session-inactive" id="sessionAsia">
-                                <div>ASIA</div>
-                                <div>00-09</div>
-                            </div>
-                            <div class="session-block session-active" id="sessionEU">
-                                <div>EU</div>
-                                <div>07-16</div>
-                            </div>
-                            <div class="session-block session-active" id="sessionUS">
-                                <div>US</div>
-                                <div>14-21</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+        <!-- KPI Cards -->
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-label">Balance</div>
+                <div class="kpi-value" id="kpiBalance">--</div>
+                <div class="kpi-sub" id="kpiEquity">Equity: --</div>
             </div>
-
-            <!-- Predictions -->
-            <div class="col-lg-4">
-                <div class="card">
-                    <div class="card-header">
-                        <i class="fas fa-brain"></i> Predictions IA
-                    </div>
-                    <div class="card-body">
-                        <div class="prediction-panel">
-                            <div class="prediction-card">
-                                <div class="prediction-direction prediction-bullish">
-                                    <i class="fas fa-arrow-up"></i>
-                                </div>
-                                <div>US500</div>
-                                <div class="confidence-bar">
-                                    <div class="confidence-fill" style="width: 84%"></div>
-                                </div>
-                                <div class="text-secondary" style="font-size: 0.75rem;">84%</div>
-                            </div>
-                            <div class="prediction-card">
-                                <div class="prediction-direction prediction-bullish">
-                                    <i class="fas fa-arrow-up"></i>
-                                </div>
-                                <div>US30</div>
-                                <div class="confidence-bar">
-                                    <div class="confidence-fill" style="width: 86%"></div>
-                                </div>
-                                <div class="text-secondary" style="font-size: 0.75rem;">86%</div>
-                            </div>
-                            <div class="prediction-card">
-                                <div class="prediction-direction prediction-bearish">
-                                    <i class="fas fa-arrow-down"></i>
-                                </div>
-                                <div>DE40</div>
-                                <div class="confidence-bar">
-                                    <div class="confidence-fill" style="width: 72%; background: var(--accent-red);"></div>
-                                </div>
-                                <div class="text-secondary" style="font-size: 0.75rem;">72%</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-header">
-                        <i class="fas fa-chart-pie"></i> Resume du Jour
-                    </div>
-                    <div class="card-body">
-                        <div class="row text-center">
-                            <div class="col-4">
-                                <div class="text-secondary">Balance</div>
-                                <div style="font-size: 1.25rem; font-weight: 600;">$25,000</div>
-                            </div>
-                            <div class="col-4">
-                                <div class="text-secondary">P&L Total</div>
-                                <div style="font-size: 1.25rem; font-weight: 600;" class="text-profit">+$1,525</div>
-                            </div>
-                            <div class="col-4">
-                                <div class="text-secondary">Win Rate</div>
-                                <div style="font-size: 1.25rem; font-weight: 600;">92%</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Profit du jour</div>
+                <div class="kpi-value" id="kpiDailyPnl">--</div>
+                <div class="kpi-sub" id="kpiDailyPct">--</div>
             </div>
-
-            <!-- Calendar & Events -->
-            <div class="col-lg-4">
-                <div class="card">
-                    <div class="card-header">
-                        <i class="fas fa-calendar-alt"></i> Calendrier Economique
-                    </div>
-                    <div class="card-body">
-                        <div class="market-calendar" id="economicCalendar">
-                            <div class="calendar-item">
-                                <div class="calendar-time">14:30</div>
-                                <div class="calendar-impact impact-high"></div>
-                                <div>
-                                    <div>US CPI m/m</div>
-                                    <div class="text-secondary" style="font-size: 0.75rem;">Prev: 0.3% | Exp: 0.2%</div>
-                                </div>
-                            </div>
-                            <div class="calendar-item">
-                                <div class="calendar-time">15:00</div>
-                                <div class="calendar-impact impact-medium"></div>
-                                <div>
-                                    <div>US Consumer Sentiment</div>
-                                    <div class="text-secondary" style="font-size: 0.75rem;">Prev: 79.0 | Exp: 80.0</div>
-                                </div>
-                            </div>
-                            <div class="calendar-item">
-                                <div class="calendar-time">16:30</div>
-                                <div class="calendar-impact impact-low"></div>
-                                <div>
-                                    <div>Fed Speaker</div>
-                                    <div class="text-secondary" style="font-size: 0.75rem;">Powell</div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-header">
-                        <i class="fas fa-cogs"></i> Controles
-                    </div>
-                    <div class="card-body">
-                        <div class="d-grid gap-2">
-                            <button class="btn-indices" onclick="toggleTrading()">
-                                <i class="fas fa-play"></i> Demarrer Trading
-                            </button>
-                            <button class="btn btn-outline-secondary" onclick="syncPrices()">
-                                <i class="fas fa-sync"></i> Synchroniser Prix
-                            </button>
-                        </div>
-                    </div>
-                </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Profit flottant</div>
+                <div class="kpi-value" id="kpiFloating">--</div>
+                <div class="kpi-sub" id="kpiPositions">0 positions</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Trades aujourd'hui</div>
+                <div class="kpi-value" id="kpiTradesToday">--</div>
+                <div class="kpi-sub" id="kpiWinRate">WR: --</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Wins / Losses</div>
+                <div class="kpi-value" id="kpiWL">-- / --</div>
+                <div class="kpi-sub" id="kpiConsecLoss">Consec. losses: 0</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Trading</div>
+                <div class="kpi-value" id="kpiTradingStatus">--</div>
+                <div class="kpi-sub" id="kpiMlServer">ML: --</div>
             </div>
         </div>
 
-        <!-- Chart -->
-        <div class="card">
-            <div class="card-header">
-                <i class="fas fa-chart-area"></i> Performance Journaliere
+        <!-- 2-column: Positions + Trade History -->
+        <div class="content-grid">
+            <!-- Left: Open Positions -->
+            <div>
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-crosshairs"></i> Positions Ouvertes (Indices)
+                        <span style="margin-left:auto; font-size:0.75rem; color:var(--text-secondary);" id="posCount">0</span>
+                    </div>
+                    <div class="card-body" style="padding:0;">
+                        <div id="positionsContent">
+                            <div class="empty-state">
+                                <i class="fas fa-inbox"></i>
+                                En attente de connexion MT5...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ML Predictions -->
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-brain"></i> Derniere Prediction ML
+                    </div>
+                    <div class="card-body">
+                        <div id="predictionContent">
+                            <div class="empty-state">
+                                <i class="fas fa-satellite-dish"></i>
+                                En attente de prediction...
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="card-body">
-                <canvas id="performanceChart" height="100"></canvas>
+
+            <!-- Right: Trade History -->
+            <div>
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-history"></i> Historique des Trades (Indices)
+                        <span style="margin-left:auto; font-size:0.75rem; color:var(--text-secondary);" id="historyCount">0</span>
+                    </div>
+                    <div class="card-body" style="padding:0;">
+                        <div id="historyContent">
+                            <div class="empty-state">
+                                <i class="fas fa-clock"></i>
+                                En attente de connexion MT5...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Daily P&L Chart -->
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-chart-area"></i> Evolution P&L
+                    </div>
+                    <div class="card-body">
+                        <div class="pnl-chart-container">
+                            <canvas id="pnlChart"></canvas>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 
+    <!-- Error banner -->
+    <div id="errorBanner" style="display:none; position:fixed; bottom:0; left:0; right:0; background:#7f1d1d; color:#fca5a5; padding:0.5rem 1.5rem; font-size:0.8rem; font-family:monospace; z-index:9999;"></div>
+
     <script>
-        function updateTime() {
-            document.getElementById('currentTime').textContent = new Date().toLocaleTimeString('fr-FR');
+    // ========================================================================
+    // CONFIG
+    // ========================================================================
+    var INDICES_MAGIC = 559559;
+    // Indices symbol patterns (broker-dependent, add yours if needed)
+    var INDICES_SYMBOLS = ['US500','US100','US30','DE40','UK100','SP500','NAS100','DJ30',
+                           'SPX500','GER40','FTSE','DAX','US500.cash','US100.cash',
+                           'US30.cash','DE40.cash','UK100.cash','SPXm','NASm','DJIm'];
+
+    var pnlHistory = [];  // {time, pnl} array for chart
+    var pnlChart = null;
+    var lastState = null;
+    var mt5Connected = false;
+
+    // ========================================================================
+    // HELPERS
+    // ========================================================================
+    function isIndicesPosition(pos) {
+        // Filter by magic number (most reliable)
+        if (pos.magic === INDICES_MAGIC) return true;
+        // Fallback: match by symbol name
+        var sym = (pos.symbol || '').toUpperCase();
+        for (var i = 0; i < INDICES_SYMBOLS.length; i++) {
+            if (sym.indexOf(INDICES_SYMBOLS[i].toUpperCase()) !== -1) return true;
         }
-        setInterval(updateTime, 1000);
-        updateTime();
+        return false;
+    }
 
-        // Index card selection
-        document.querySelectorAll('.index-card').forEach(card => {
-            card.addEventListener('click', () => {
-                document.querySelectorAll('.index-card').forEach(c => c.classList.remove('active'));
-                card.classList.add('active');
-            });
-        });
+    function isIndicesTrade(trade) {
+        if (trade.magic === INDICES_MAGIC) return true;
+        var sym = (trade.symbol || '').toUpperCase();
+        for (var i = 0; i < INDICES_SYMBOLS.length; i++) {
+            if (sym.indexOf(INDICES_SYMBOLS[i].toUpperCase()) !== -1) return true;
+        }
+        return false;
+    }
 
-        // Chart
-        const ctx = document.getElementById('performanceChart').getContext('2d');
-        new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'],
-                datasets: [
-                    { label: 'US500', data: [0, 120, 250, 380, 420, 450, 520, 580, 620], borderColor: '#3b82f6', tension: 0.4, fill: false },
-                    { label: 'US30', data: [0, 150, 280, 350, 400, 480, 550, 600, 680], borderColor: '#10b981', tension: 0.4, fill: false },
-                    { label: 'DE40', data: [0, 50, 80, 120, 150, 180, 200, 220, 250], borderColor: '#f59e0b', tension: 0.4, fill: false }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { labels: { color: '#9ca3af' } } },
-                scales: {
-                    x: { grid: { color: '#374151' }, ticks: { color: '#9ca3af' } },
-                    y: { grid: { color: '#374151' }, ticks: { color: '#9ca3af' } }
-                }
+    function formatMoney(val) {
+        if (val === undefined || val === null) return '--';
+        var sign = val >= 0 ? '+' : '';
+        return sign + '$' + val.toFixed(2);
+    }
+
+    function formatPrice(val) {
+        if (val === undefined || val === null) return '--';
+        return val.toFixed(2);
+    }
+
+    function formatTime(isoStr) {
+        if (!isoStr) return '--';
+        var d = new Date(isoStr);
+        var h = ('0' + d.getHours()).slice(-2);
+        var m = ('0' + d.getMinutes()).slice(-2);
+        return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth()+1)).slice(-2) + ' ' + h + ':' + m;
+    }
+
+    function showError(msg) {
+        console.error(msg);
+        var el = document.getElementById('errorBanner');
+        el.style.display = 'block';
+        el.textContent = msg;
+        setTimeout(function() { el.style.display = 'none'; }, 10000);
+    }
+
+    // Clock
+    function updateClock() {
+        var el = document.getElementById('currentTime');
+        if (el) el.textContent = new Date().toLocaleTimeString('fr-FR');
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // ========================================================================
+    // UPDATE DASHBOARD FROM STATE
+    // ========================================================================
+    function updateDashboard(state) {
+        if (!state) return;
+        lastState = state;
+
+        try {
+            // MT5 connection status
+            var hasMT5Data = state.current_balance > 0;
+            mt5Connected = hasMT5Data;
+            var mt5Dot = document.getElementById('mt5StatusDot');
+            var mt5Label = document.getElementById('mt5Status');
+            if (hasMT5Data) {
+                mt5Dot.className = 'status-dot online';
+                mt5Label.textContent = 'MT5: Connecte';
+            } else {
+                mt5Dot.className = 'status-dot offline';
+                mt5Label.textContent = 'MT5: Deconnecte';
             }
+
+            // ML server status
+            var mlStatus = state.ml_server_status || 'Deconnecte';
+            var mlDot = document.getElementById('mlStatusDot');
+            var mlLabel = document.getElementById('mlStatus');
+            if (mlStatus.toLowerCase().indexOf('connect') !== -1 && mlStatus.toLowerCase().indexOf('deconnect') === -1) {
+                mlDot.className = 'status-dot online';
+            } else {
+                mlDot.className = 'status-dot offline';
+            }
+            mlLabel.textContent = 'ML: ' + mlStatus;
+
+            // Last update
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString('fr-FR');
+
+            // KPIs
+            document.getElementById('kpiBalance').textContent = '$' + (state.current_balance || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            document.getElementById('kpiEquity').textContent = 'Equity: $' + ((state.current_balance || 0) + (state.daily_profit || 0)).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+            var dp = state.daily_profit || 0;
+            var dpEl = document.getElementById('kpiDailyPnl');
+            dpEl.textContent = formatMoney(dp);
+            dpEl.className = 'kpi-value ' + (dp >= 0 ? 'text-profit' : 'text-loss');
+            var dpPct = state.daily_profit_pct || 0;
+            document.getElementById('kpiDailyPct').textContent = (dpPct >= 0 ? '+' : '') + dpPct.toFixed(2) + '%';
+
+            // Filter positions for indices
+            var allPositions = state.open_positions || [];
+            var indicesPositions = allPositions.filter(isIndicesPosition);
+            var floatingPnl = 0;
+            for (var i = 0; i < indicesPositions.length; i++) {
+                floatingPnl += (indicesPositions[i].profit || 0);
+            }
+
+            var floatEl = document.getElementById('kpiFloating');
+            floatEl.textContent = formatMoney(floatingPnl);
+            floatEl.className = 'kpi-value ' + (floatingPnl >= 0 ? 'text-profit' : 'text-loss');
+            document.getElementById('kpiPositions').textContent = indicesPositions.length + ' position' + (indicesPositions.length !== 1 ? 's' : '');
+
+            document.getElementById('kpiTradesToday').textContent = state.trades_today || 0;
+            var wr = state.win_rate_today || 0;
+            document.getElementById('kpiWinRate').textContent = 'WR: ' + wr.toFixed(0) + '%';
+
+            document.getElementById('kpiWL').textContent = (state.wins_today || 0) + ' / ' + (state.losses_today || 0);
+            document.getElementById('kpiConsecLoss').textContent = 'Consec. losses: ' + (state.consecutive_losses || 0);
+
+            var tradingEnabled = state.trading_enabled;
+            var tsEl = document.getElementById('kpiTradingStatus');
+            tsEl.textContent = tradingEnabled ? 'ACTIF' : 'PAUSE';
+            tsEl.className = 'kpi-value ' + (tradingEnabled ? 'text-profit' : 'text-loss');
+            document.getElementById('kpiMlServer').textContent = 'ML: ' + mlStatus;
+
+            // Positions table
+            renderPositions(indicesPositions);
+
+            // Trade history (filtered)
+            var allHistory = state.trade_history || [];
+            var indicesHistory = allHistory.filter(isIndicesTrade);
+            renderHistory(indicesHistory);
+
+            // ML predictions (filtered for indices)
+            var preds = state.ml_predictions || [];
+            renderPredictions(preds);
+
+            // P&L chart data point
+            if (hasMT5Data) {
+                pnlHistory.push({ time: new Date().toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}), pnl: dp });
+                if (pnlHistory.length > 120) pnlHistory = pnlHistory.slice(-120);
+                updatePnlChart();
+            }
+        } catch(e) {
+            showError('updateDashboard error: ' + e.message);
+        }
+    }
+
+    // ========================================================================
+    // RENDER POSITIONS
+    // ========================================================================
+    function renderPositions(positions) {
+        var container = document.getElementById('positionsContent');
+        document.getElementById('posCount').textContent = positions.length;
+
+        if (positions.length === 0) {
+            container.innerHTML = '<div class="empty-state">' +
+                '<i class="fas fa-check-circle" style="color:var(--accent-green);"></i>' +
+                (mt5Connected ? 'Aucune position indices ouverte' : 'En attente de connexion MT5...') +
+                '</div>';
+            return;
+        }
+
+        var html = '<table class="pos-table"><thead><tr>' +
+            '<th>Symbole</th><th>Type</th><th>Volume</th><th>Prix ouv.</th>' +
+            '<th>Prix actuel</th><th>SL</th><th>TP</th><th>Profit</th><th>Ouvert</th>' +
+            '</tr></thead><tbody>';
+
+        for (var i = 0; i < positions.length; i++) {
+            var p = positions[i];
+            var pnlClass = (p.profit || 0) >= 0 ? 'text-profit' : 'text-loss';
+            var typeClass = p.type === 'BUY' ? 'badge-buy' : 'badge-sell';
+
+            html += '<tr>' +
+                '<td style="font-weight:600;">' + (p.symbol || '--') + '</td>' +
+                '<td><span class="' + typeClass + '">' + (p.type || '--') + '</span></td>' +
+                '<td>' + (p.volume || 0) + '</td>' +
+                '<td>' + formatPrice(p.open_price) + '</td>' +
+                '<td>' + formatPrice(p.current_price) + '</td>' +
+                '<td>' + (p.sl ? formatPrice(p.sl) : '--') + '</td>' +
+                '<td>' + (p.tp ? formatPrice(p.tp) : '--') + '</td>' +
+                '<td class="' + pnlClass + '" style="font-weight:600;">' + formatMoney(p.profit) + '</td>' +
+                '<td style="font-size:0.8rem; color:var(--text-secondary);">' + formatTime(p.open_time) + '</td>' +
+                '</tr>';
+        }
+        html += '</tbody></table>';
+        container.innerHTML = html;
+    }
+
+    // ========================================================================
+    // RENDER TRADE HISTORY
+    // ========================================================================
+    function renderHistory(trades) {
+        var container = document.getElementById('historyContent');
+        document.getElementById('historyCount').textContent = trades.length;
+
+        if (trades.length === 0) {
+            container.innerHTML = '<div class="empty-state">' +
+                '<i class="fas fa-clock"></i>' +
+                (mt5Connected ? 'Aucun trade indices ce mois' : 'En attente de connexion MT5...') +
+                '</div>';
+            return;
+        }
+
+        var html = '<table class="pos-table"><thead><tr>' +
+            '<th>Date</th><th>Symbole</th><th>Type</th><th>Volume</th>' +
+            '<th>Prix</th><th>Profit</th>' +
+            '</tr></thead><tbody>';
+
+        // Show most recent first
+        for (var i = trades.length - 1; i >= 0; i--) {
+            var t = trades[i];
+            var pnlClass = (t.profit || 0) >= 0 ? 'text-profit' : 'text-loss';
+            var typeClass = t.type === 'BUY' ? 'badge-buy' : 'badge-sell';
+
+            html += '<tr>' +
+                '<td style="font-size:0.8rem; color:var(--text-secondary);">' + formatTime(t.time) + '</td>' +
+                '<td style="font-weight:600;">' + (t.symbol || '--') + '</td>' +
+                '<td><span class="' + typeClass + '">' + (t.type || '--') + '</span></td>' +
+                '<td>' + (t.volume || 0) + '</td>' +
+                '<td>' + formatPrice(t.price) + '</td>' +
+                '<td class="' + pnlClass + '" style="font-weight:600;">' + formatMoney(t.profit) + '</td>' +
+                '</tr>';
+        }
+        html += '</tbody></table>';
+        container.innerHTML = html;
+    }
+
+    // ========================================================================
+    // RENDER PREDICTIONS
+    // ========================================================================
+    function renderPredictions(preds) {
+        var container = document.getElementById('predictionContent');
+
+        // Filter for indices symbols
+        var indicesPreds = preds.filter(function(p) {
+            var sym = (p.symbol || '').toUpperCase();
+            for (var i = 0; i < INDICES_SYMBOLS.length; i++) {
+                if (sym.indexOf(INDICES_SYMBOLS[i].toUpperCase()) !== -1) return true;
+            }
+            return false;
         });
 
-        const socket = io();
-
-        function toggleTrading() {
-            socket.emit('indices_command', { action: 'toggle_trading' });
+        if (indicesPreds.length === 0) {
+            container.innerHTML = '<div class="empty-state">' +
+                '<i class="fas fa-satellite-dish"></i>' +
+                'En attente de prediction du ML server (port 5559)...' +
+                '</div>';
+            return;
         }
 
-        function syncPrices() {
-            socket.emit('indices_command', { action: 'sync_prices' });
+        var html = '';
+        for (var i = indicesPreds.length - 1; i >= Math.max(0, indicesPreds.length - 3); i--) {
+            var p = indicesPreds[i];
+            var dir = (p.prediction || p.direction || 'HOLD').toUpperCase();
+            var isBull = dir === 'BUY' || dir === 'BULLISH';
+            var isBear = dir === 'SELL' || dir === 'BEARISH';
+            var conf = (p.confidence || 0);
+            if (conf < 1) conf = conf * 100; // normalize to %
+            var dirColor = isBull ? 'var(--accent-green)' : (isBear ? 'var(--accent-red)' : 'var(--text-secondary)');
+            var dirIcon = isBull ? 'fa-arrow-up' : (isBear ? 'fa-arrow-down' : 'fa-minus');
+
+            html += '<div class="prediction-box">' +
+                '<div style="font-size:0.8rem; color:var(--text-secondary);">' + (p.symbol || 'INDICES') + '</div>' +
+                '<div class="prediction-direction" style="color:' + dirColor + ';">' +
+                '<i class="fas ' + dirIcon + '"></i> ' + dir +
+                '</div>' +
+                '<div style="font-size:0.9rem;">Confiance: ' + conf.toFixed(1) + '%</div>' +
+                '<div class="confidence-bar"><div class="confidence-fill" style="width:' + conf + '%; background:' + dirColor + ';"></div></div>' +
+                '<div style="font-size:0.7rem; color:var(--text-secondary); margin-top:0.4rem;">' + formatTime(p.timestamp) + '</div>' +
+                '</div>';
         }
+        container.innerHTML = html;
+    }
+
+    // ========================================================================
+    // P&L CHART
+    // ========================================================================
+    function updatePnlChart() {
+        if (typeof Chart === 'undefined') return;
+
+        var labels = pnlHistory.map(function(p) { return p.time; });
+        var values = pnlHistory.map(function(p) { return p.pnl; });
+
+        if (!pnlChart) {
+            var ctx = document.getElementById('pnlChart').getContext('2d');
+            pnlChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'P&L du jour ($)',
+                        data: values,
+                        borderColor: '#10b981',
+                        backgroundColor: 'rgba(16, 185, 129, 0.08)',
+                        fill: true,
+                        borderWidth: 1.5,
+                        pointRadius: 0,
+                        tension: 0.3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 300 },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: {
+                            grid: { color: '#1f2937' },
+                            ticks: { color: '#6b7280', maxTicksLimit: 8, font: { size: 10 } }
+                        },
+                        y: {
+                            grid: { color: '#1f2937' },
+                            ticks: {
+                                color: '#6b7280',
+                                font: { size: 10 },
+                                callback: function(v) { return '$' + v.toFixed(0); }
+                            }
+                        }
+                    }
+                }
+            });
+        } else {
+            pnlChart.data.labels = labels;
+            pnlChart.data.datasets[0].data = values;
+            // Update color based on current P&L
+            var lastVal = values[values.length - 1] || 0;
+            pnlChart.data.datasets[0].borderColor = lastVal >= 0 ? '#10b981' : '#ef4444';
+            pnlChart.data.datasets[0].backgroundColor = lastVal >= 0 ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)';
+            pnlChart.update('none');
+        }
+    }
+
+    // ========================================================================
+    // INITIAL LOAD + SOCKET.IO REAL-TIME
+    // ========================================================================
+    // Initial fetch
+    fetch('/api/state')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            console.log('Initial state loaded:', Object.keys(data));
+            updateDashboard(data);
+        })
+        .catch(function(err) {
+            console.error('Initial fetch failed:', err);
+        });
+
+    // Real-time updates via SocketIO
+    try {
+        if (typeof io !== 'undefined') {
+            var socket = io();
+
+            socket.on('state_update', function(data) {
+                updateDashboard(data);
+            });
+
+            socket.on('indices_prediction', function(data) {
+                console.log('Indices prediction:', data);
+                renderPredictions([data]);
+            });
+
+            socket.on('trade_executed', function(trade) {
+                if (isIndicesTrade(trade)) {
+                    console.log('Indices trade executed:', trade);
+                }
+            });
+
+            socket.on('notification', function(notif) {
+                console.log('Notification:', notif);
+            });
+
+            socket.on('connect', function() {
+                console.log('SocketIO connected');
+            });
+        }
+    } catch(e) {
+        console.warn('SocketIO init error:', e.message);
+    }
     </script>
 </body>
 </html>

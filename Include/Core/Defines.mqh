@@ -40,10 +40,10 @@
 #define SESSION_ASIA_END         8        // Fin session Asie
 
 //--- Constantes de trailing stop
-#define TRAIL_PHASE1_TRIGGER     1.0      // Trigger breakeven (en R)
-#define TRAIL_PHASE2_TRIGGER     2.0      // Trigger trail serré (en R)
-#define TRAIL_PHASE1_ATR_MULT    1.0      // Multiplicateur ATR phase 1
-#define TRAIL_PHASE2_ATR_MULT    0.5      // Multiplicateur ATR phase 2
+#define TRAIL_PHASE1_TRIGGER     2.0      // Trigger trailing activation (en R) (backtest: 2.0 ATR)
+#define TRAIL_PHASE2_TRIGGER     3.0      // Trigger trail serré (en R)
+#define TRAIL_PHASE1_ATR_MULT    1.25     // Multiplicateur ATR phase 1 (backtest: 1.25 ATR distance)
+#define TRAIL_PHASE2_ATR_MULT    0.75     // Multiplicateur ATR phase 2 (tighter in deep profit)
 
 //--- Constantes de fichiers
 #define LOG_FILENAME             "ProTrendEA_Log.txt"
