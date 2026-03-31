@@ -4,11 +4,49 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ProTrendEA - Crypto Trading (Binance)</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.min.js"></script>
+    <script src="/static/js/chart.min.js"></script>
+    <script src="/static/js/socket.io.min.js"></script>
+    <!-- Bootstrap grid fallback when CDN is unavailable -->
+    <style>
+        *,*::before,*::after{box-sizing:border-box}
+        .container-fluid{width:100%;padding-right:12px;padding-left:12px;margin-right:auto;margin-left:auto}
+        .row{display:flex;flex-wrap:wrap;margin-right:-12px;margin-left:-12px}
+        .row>*{flex-shrink:0;width:100%;max-width:100%;padding-right:12px;padding-left:12px}
+        .g-4{gap:0!important;--bs-gutter-x:1.5rem;--bs-gutter-y:1.5rem;margin-right:calc(-.5 * var(--bs-gutter-x));margin-left:calc(-.5 * var(--bs-gutter-x))}
+        .g-4>*{padding-right:calc(var(--bs-gutter-x) * .5);padding-left:calc(var(--bs-gutter-x) * .5);margin-bottom:var(--bs-gutter-y)}
+        .g-2>*{padding-right:.25rem;padding-left:.25rem;margin-bottom:.5rem}
+        .col-12{flex:0 0 auto;width:100%}
+        @media(min-width:768px){.col-md-3{flex:0 0 auto;width:25%}.col-md-4{flex:0 0 auto;width:33.333%}.col-md-6{flex:0 0 auto;width:50%}}
+        @media(min-width:992px){.col-lg-4{flex:0 0 auto;width:33.333%}.col-lg-6{flex:0 0 auto;width:50%}}
+        .d-flex{display:flex!important}.d-grid{display:grid!important}
+        .flex-wrap{flex-wrap:wrap!important}.flex-grow-1{flex-grow:1!important}
+        .justify-content-between{justify-content:space-between!important}
+        .justify-content-center{justify-content:center!important}
+        .align-items-center{align-items:center!important}
+        .align-items-start{align-items:flex-start!important}
+        .text-center{text-align:center!important}.text-end{text-align:end!important}
+        .text-muted{color:#6c757d!important}
+        .mb-0{margin-bottom:0!important}.mb-1{margin-bottom:.25rem!important}.mb-2{margin-bottom:.5rem!important}.mb-3{margin-bottom:1rem!important}.mb-4{margin-bottom:1.5rem!important}
+        .mt-1{margin-top:.25rem!important}.mt-2{margin-top:.5rem!important}.mt-3{margin-top:1rem!important}.mt-4{margin-top:1.5rem!important}
+        .ms-1{margin-left:.25rem!important}.ms-2{margin-left:.5rem!important}.me-1{margin-right:.25rem!important}.me-2{margin-right:.5rem!important}
+        .p-2{padding:.5rem!important}.p-3{padding:1rem!important}.px-4{padding-right:1.5rem!important;padding-left:1.5rem!important}.py-4{padding-top:1.5rem!important;padding-bottom:1.5rem!important}
+        .gap-3{gap:1rem!important}
+        .h-100{height:100%!important}.w-100{width:100%!important}
+        .fw-bold{font-weight:700!important}.fw-semibold,.fw-600{font-weight:600!important}
+        .fs-5{font-size:1.25rem!important}
+        .badge{display:inline-block;padding:.35em .65em;font-size:.75em;font-weight:700;border-radius:.375rem}
+        .table{width:100%;margin-bottom:1rem;color:inherit;border-collapse:collapse}
+        .table th,.table td{padding:.5rem;border-bottom:1px solid rgba(255,255,255,.1)}
+        .table-dark{color:#fff;background-color:#212529}
+        .table-hover>tbody>tr:hover{background-color:rgba(255,255,255,.075)}
+        .table-responsive{overflow-x:auto;-webkit-overflow-scrolling:touch}
+        .btn{display:inline-block;padding:.375rem .75rem;border:1px solid transparent;border-radius:.375rem;cursor:pointer}
+        .nav{display:flex;flex-wrap:wrap;padding-left:0;margin-bottom:0;list-style:none}
+        small{font-size:.875em}strong{font-weight:bolder}
+    </style>
     <style>
         :root {
             --bg-primary: #1a1a2e;
@@ -847,15 +885,58 @@
                 </div>
             </div>
         </div>
+
+        <!-- Historique des Trades -->
+        <div class="row g-4 mt-2">
+            <div class="col-12">
+                <div class="neo-card">
+                    <div class="card-header-neo d-flex justify-content-between align-items-center">
+                        <div>
+                            <i class="fas fa-history"></i>
+                            Historique des Trades
+                        </div>
+                        <div>
+                            <span class="badge-neo btc" id="tradeCount">0 trades</span>
+                            <span class="badge-neo ms-2" id="totalPnl" style="background: var(--gradient-green);">P&L: $0.00</span>
+                        </div>
+                    </div>
+                    <div class="card-body-neo">
+                        <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                            <table class="table table-dark table-hover mb-0" style="font-size: 0.85rem;">
+                                <thead style="position: sticky; top: 0; background: var(--bg-card); z-index: 1;">
+                                    <tr>
+                                        <th style="color: var(--text-secondary);">Date</th>
+                                        <th style="color: var(--text-secondary);">Symbole</th>
+                                        <th style="color: var(--text-secondary);">Side</th>
+                                        <th style="color: var(--text-secondary);">Quantite</th>
+                                        <th style="color: var(--text-secondary);">Prix</th>
+                                        <th style="color: var(--text-secondary);">Mise (USDT)</th>
+                                        <th style="color: var(--text-secondary);">Confiance</th>
+                                        <th style="color: var(--text-secondary);">P&L</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tradeHistoryBody">
+                                    <tr>
+                                        <td colspan="8" class="text-muted text-center py-4">Aucun trade pour le moment</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/bootstrap.bundle.min.js"></script>
     <script>
         const socket = io();
         let cryptoState = {};
 
         socket.on('connect', () => {
             console.log('Connected to server');
+            // Fetch initial state via HTTP as fallback
+            fetchState();
         });
 
         socket.on('state_update', (state) => {
@@ -868,81 +949,119 @@
             updateCryptoUI(crypto);
         });
 
+        // HTTP polling fallback every 5s
+        function fetchState() {
+            fetch('/api/state')
+                .then(r => r.json())
+                .then(state => {
+                    if (state.crypto) {
+                        updateCryptoUI(state.crypto);
+                    }
+                })
+                .catch(err => console.error('Fetch state error:', err));
+        }
+        setInterval(fetchState, 5000);
+
         function updateCryptoUI(crypto) {
             if (!crypto) return;
             cryptoState = crypto;
 
-            // Status
-            const statusEl = document.getElementById('cryptoStatus');
-            if (crypto.crypto_enabled) {
-                statusEl.innerHTML = '<i class="fas fa-play"></i> ACTIF';
-                statusEl.className = 'status-badge status-active';
-            } else {
-                statusEl.innerHTML = '<i class="fas fa-stop"></i> DESACTIVE';
-                statusEl.className = 'status-badge status-stopped';
+            try {
+                // ML Status (first - most important)
+                const mlEl = document.getElementById('mlStatus');
+                if (mlEl) mlEl.textContent = crypto.ml_server_status || 'Deconnecte';
+
+                // Status
+                const statusEl = document.getElementById('cryptoStatus');
+                if (statusEl) {
+                    if (crypto.crypto_enabled) {
+                        statusEl.innerHTML = '<i class="fas fa-play"></i> ACTIF';
+                        statusEl.className = 'status-badge status-active';
+                    } else {
+                        statusEl.innerHTML = '<i class="fas fa-stop"></i> DESACTIVE';
+                        statusEl.className = 'status-badge status-stopped';
+                    }
+                }
+
+                // Trading mode
+                const modeEl = document.getElementById('tradingMode');
+                if (modeEl) {
+                    if (crypto.paper_trading) {
+                        modeEl.innerHTML = '<i class="fas fa-file-alt me-1"></i> Paper Trading';
+                    } else {
+                        modeEl.innerHTML = '<i class="fas fa-dollar-sign me-1"></i> LIVE Trading';
+                        modeEl.style.background = 'var(--gradient-red)';
+                    }
+                }
+
+                // Portfolio
+                const total = crypto.total_value_usdt || 0;
+                const portfolioEl = document.getElementById('cryptoPortfolioValue');
+                if (portfolioEl) portfolioEl.textContent = '$' + total.toLocaleString('en-US', {minimumFractionDigits: 2});
+                const totalEl = document.getElementById('totalValue');
+                if (totalEl) totalEl.textContent = '$' + total.toLocaleString('en-US', {minimumFractionDigits: 2});
+
+                // Prices
+                const prices = crypto.prices || {};
+                updatePrice('btc', 'BTCUSDT', prices);
+                updatePrice('eth', 'ETHUSDT', prices);
+                updatePrice('sol', 'SOLUSDT', prices);
+                updatePrice('xrp', 'XRPUSDT', prices);
+
+                // Balances
+                const balances = crypto.balances || {};
+                updateBalance('btc', 'BTC', balances);
+                updateBalance('eth', 'ETH', balances);
+                updateBalance('sol', 'SOL', balances);
+                updateBalance('xrp', 'XRP', balances);
+
+                const usdtEl = document.getElementById('usdtBalance');
+                if (usdtEl && balances['USDT']) {
+                    usdtEl.textContent = '$' + balances['USDT'].total.toLocaleString('en-US', {minimumFractionDigits: 2});
+                }
+
+                // Predictions
+                updatePredictions(crypto.predictions);
+
+                // Trade History
+                updateTradeHistory(crypto.trade_history);
+
+                // Orders
+                updateOrders(crypto.open_orders);
+
+                // Last update
+                const lastEl = document.getElementById('lastUpdate');
+                if (lastEl) lastEl.textContent = 'Mis a jour: ' + new Date().toLocaleTimeString();
+
+            } catch(e) {
+                console.error('updateCryptoUI error:', e);
             }
-
-            // Trading mode
-            const modeEl = document.getElementById('tradingMode');
-            if (crypto.paper_trading) {
-                modeEl.innerHTML = '<i class="fas fa-file-alt me-1"></i> Paper Trading';
-            } else {
-                modeEl.innerHTML = '<i class="fas fa-dollar-sign me-1"></i> LIVE Trading';
-                modeEl.style.background = 'var(--gradient-red)';
-            }
-
-            // Portfolio
-            const total = crypto.total_value_usdt || 0;
-            document.getElementById('cryptoPortfolioValue').textContent = '$' + total.toLocaleString('en-US', {minimumFractionDigits: 2});
-            document.getElementById('totalValue').textContent = '$' + total.toLocaleString('en-US', {minimumFractionDigits: 2});
-
-            // Prices
-            const prices = crypto.prices || {};
-            updatePrice('btc', 'BTCUSDT', prices);
-            updatePrice('eth', 'ETHUSDT', prices);
-            updatePrice('sol', 'SOLUSDT', prices);
-            updatePrice('xrp', 'XRPUSDT', prices);
-
-            // Balances
-            const balances = crypto.balances || {};
-            updateBalance('btc', 'BTC', balances);
-            updateBalance('eth', 'ETH', balances);
-            updateBalance('sol', 'SOL', balances);
-            updateBalance('xrp', 'XRP', balances);
-
-            if (balances['USDT']) {
-                document.getElementById('usdtBalance').textContent = '$' + balances['USDT'].total.toLocaleString('en-US', {minimumFractionDigits: 2});
-            }
-
-            // ML Status
-            document.getElementById('mlStatus').textContent = crypto.ml_server_status || 'Deconnecte';
-
-            // Predictions
-            updatePredictions(crypto.predictions);
-
-            // Orders
-            updateOrders(crypto.open_orders);
-
-            // Last update
-            document.getElementById('lastUpdate').textContent = 'Mis a jour: ' + new Date().toLocaleTimeString();
         }
 
         function updatePrice(id, symbol, prices) {
-            if (prices[symbol]) {
-                const price = prices[symbol].price || 0;
-                const decimals = symbol === 'XRPUSDT' ? 4 : 2;
-                document.getElementById(id + 'Price').textContent = '$' + price.toLocaleString('en-US', {minimumFractionDigits: decimals});
-                document.getElementById(id + 'PriceCard').textContent = '$' + price.toLocaleString('en-US', {minimumFractionDigits: decimals});
-            }
+            try {
+                if (prices[symbol]) {
+                    const price = prices[symbol].price || 0;
+                    const decimals = symbol === 'XRPUSDT' ? 4 : 2;
+                    const el1 = document.getElementById(id + 'Price');
+                    if (el1) el1.textContent = '$' + price.toLocaleString('en-US', {minimumFractionDigits: decimals});
+                    const el2 = document.getElementById(id + 'PriceCard');
+                    if (el2) el2.textContent = '$' + price.toLocaleString('en-US', {minimumFractionDigits: decimals});
+                }
+            } catch(e) { console.error('updatePrice error:', id, e); }
         }
 
         function updateBalance(id, asset, balances) {
-            if (balances[asset]) {
-                const bal = balances[asset].total || 0;
-                const decimals = asset === 'XRP' ? 2 : (asset === 'SOL' ? 4 : 6);
-                document.getElementById(id + 'Balance').textContent = bal.toFixed(decimals) + ' ' + asset;
-                document.getElementById(id + 'BalanceCard').textContent = bal.toFixed(decimals) + ' ' + asset;
-            }
+            try {
+                if (balances[asset]) {
+                    const bal = balances[asset].total || 0;
+                    const decimals = asset === 'XRP' ? 2 : (asset === 'SOL' ? 4 : 6);
+                    const el1 = document.getElementById(id + 'Balance');
+                    if (el1) el1.textContent = bal.toFixed(decimals) + ' ' + asset;
+                    const el2 = document.getElementById(id + 'BalanceCard');
+                    if (el2) el2.textContent = bal.toFixed(decimals) + ' ' + asset;
+                }
+            } catch(e) { console.error('updateBalance error:', id, e); }
         }
 
         function updatePredictions(predictions) {
@@ -998,6 +1117,76 @@
                 `;
             });
             container.innerHTML = html;
+        }
+
+        function updateTradeHistory(trades) {
+            const tbody = document.getElementById('tradeHistoryBody');
+            const countEl = document.getElementById('tradeCount');
+            const pnlEl = document.getElementById('totalPnl');
+
+            if (!trades || trades.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="text-muted text-center py-4">Aucun trade pour le moment</td></tr>';
+                if (countEl) countEl.textContent = '0 trades';
+                if (pnlEl) pnlEl.textContent = 'P&L: $0.00';
+                return;
+            }
+
+            if (countEl) countEl.textContent = trades.length + ' trade' + (trades.length > 1 ? 's' : '');
+
+            // Calculate total P&L from trades that have pnl field
+            let totalPnl = 0;
+            trades.forEach(t => { totalPnl += (t.pnl || 0); });
+
+            if (pnlEl) {
+                const sign = totalPnl >= 0 ? '+' : '';
+                pnlEl.textContent = 'P&L: ' + sign + '$' + totalPnl.toFixed(2);
+                pnlEl.style.background = totalPnl >= 0 ? 'var(--gradient-green)' : 'var(--gradient-red)';
+            }
+
+            // Render trades (most recent first)
+            let html = '';
+            const sorted = [...trades].reverse();
+            sorted.forEach(trade => {
+                const side = trade.side || 'BUY';
+                const sideColor = side === 'BUY' ? 'var(--accent-green)' : 'var(--accent-red)';
+                const sideIcon = side === 'BUY' ? 'fa-arrow-up' : 'fa-arrow-down';
+                const price = trade.price || 0;
+                const qty = trade.qty || 0;
+                const mise = (price * qty).toFixed(2);
+                const confidence = ((trade.confidence || 0) * 100).toFixed(1);
+                const pnl = trade.pnl || 0;
+                const pnlColor = pnl >= 0 ? 'var(--accent-green)' : 'var(--accent-red)';
+                const pnlSign = pnl >= 0 ? '+' : '';
+
+                // Format date
+                let dateStr = '';
+                if (trade.time) {
+                    const d = new Date(trade.time);
+                    dateStr = d.toLocaleDateString('fr-FR', {day:'2-digit', month:'2-digit'}) + ' ' +
+                              d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'});
+                }
+
+                // Format symbol short
+                const sym = (trade.symbol || '').replace('USDT', '');
+
+                html += `
+                    <tr>
+                        <td style="color: var(--text-secondary);">${dateStr}</td>
+                        <td><strong>${sym}</strong></td>
+                        <td>
+                            <span style="color: ${sideColor}; font-weight: 600;">
+                                <i class="fas ${sideIcon} me-1"></i>${side}
+                            </span>
+                        </td>
+                        <td>${qty}</td>
+                        <td>$${price.toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
+                        <td><strong>$${mise}</strong></td>
+                        <td>${confidence}%</td>
+                        <td style="color: ${pnlColor}; font-weight: 600;">${pnlSign}$${pnl.toFixed(2)}</td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
         }
 
         function sendCommand(command, params = {}) {

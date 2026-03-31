@@ -291,8 +291,8 @@ class FedCollector(BaseIndicesCollector):
             except ValueError:
                 continue
 
-        # FOMC week (high volatility expected)
-        fomc_week = days_to_fomc <= 7
+        # FOMC proximity (high volatility expected)
+        fomc_week = days_to_fomc <= 2  # Only block J-0, J-1, J-2 (not full week)
         fomc_day = days_to_fomc == 0
 
         # Fed blackout period (10 days before FOMC)

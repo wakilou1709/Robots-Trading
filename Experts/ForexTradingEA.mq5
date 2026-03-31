@@ -6,7 +6,6 @@
 #property copyright "ForexTradingEA"
 #property link      ""
 #property version   "1.00"
-#property strict
 #property description "Professional Forex Trading EA with Walk-Forward AI/ML"
 #property description "Supports: EURUSD, GBPUSD, USDJPY, AUDUSD, USDCAD"
 #property description "Connects to forex_ml_server.py on port 5555"
@@ -259,27 +258,19 @@ void OnTick()
       return;
    }
 
-   //--- Check technical confirmation
-   int tech_signal = GetTechnicalSignal();
-   if(tech_signal == 0) return;
-
-   //--- Check ML-Technical agreement
+   //--- Execute trade based on ML prediction (ML is primary signal)
    if(InpEnableML)
    {
-      bool ml_bullish = (g_last_prediction.direction == "BULLISH");
-      bool tech_bullish = (tech_signal > 0);
-
-      if(ml_bullish != tech_bullish)
-      {
-         if(InpEnableLogging)
-            Print("ML et technique en desaccord, pas de trade");
-         return;
-      }
+      int direction = (g_last_prediction.direction == "BULLISH") ? 1 : -1;
+      ExecuteTrade(direction);
    }
-
-   //--- Execute trade
-   int direction = InpEnableML ? (g_last_prediction.direction == "BULLISH" ? 1 : -1) : tech_signal;
-   ExecuteTrade(direction);
+   else
+   {
+      //--- Fallback: technical-only mode (no ML)
+      int tech_signal = GetTechnicalSignal();
+      if(tech_signal != 0)
+         ExecuteTrade(tech_signal);
+   }
 }
 
 //+------------------------------------------------------------------+
@@ -400,40 +391,68 @@ bool ConnectToMLServer()
 //+------------------------------------------------------------------+
 bool GetMLPrediction()
 {
-   if(!g_ml_connected)
-   {
-      g_ml_connected = ConnectToMLServer();
-      if(!g_ml_connected) return false;
-   }
-
    //--- Build request with OHLCV data (same format as Gold EA)
    string request = BuildMLRequest();
    if(request == "") return false;
+
+   //--- Create fresh socket for each request (server uses one-shot connections)
+   int sock = SocketCreate();
+   if(sock == INVALID_HANDLE)
+   {
+      Print("Erreur creation socket: ", GetLastError());
+      return false;
+   }
+
+   if(!SocketConnect(sock, InpMLServerHost, InpMLServerPort, 5000))
+   {
+      if(InpEnableLogging)
+         Print("Impossible de connecter au serveur ML: ", InpMLServerHost, ":", InpMLServerPort);
+      SocketClose(sock);
+      return false;
+   }
+
+   g_ml_connected = true;
 
    //--- Send request
    uchar req[];
    StringToCharArray(request, req, 0, WHOLE_ARRAY, CP_UTF8);
 
-   if(SocketSend(g_socket, req, ArraySize(req)) <= 0)
+   if(SocketSend(sock, req, ArraySize(req)) <= 0)
    {
       Print("Erreur envoi requete ML");
+      SocketClose(sock);
       g_ml_connected = false;
       return false;
    }
 
-   //--- Receive response
+   //--- Receive response (read until \n or timeout)
    uchar resp[];
-   int resp_len = SocketRead(g_socket, resp, 65536, 5000);
+   string response = "";
+   uint start_time = GetTickCount();
 
-   if(resp_len <= 0)
+   while(GetTickCount() - start_time < 30000)  // 30s timeout for feature generation
+   {
+      uchar buf[];
+      int len = SocketRead(sock, buf, 65536, 1000);
+      if(len > 0)
+      {
+         response += CharArrayToString(buf, 0, len, CP_UTF8);
+         if(StringFind(response, "\n") >= 0 || StringFind(response, "}") >= 0)
+            break;
+      }
+      else if(len == 0)
+         break;
+   }
+
+   SocketClose(sock);
+
+   if(response == "")
    {
       Print("Pas de reponse du serveur ML");
       g_ml_connected = false;
       return false;
    }
 
-   //--- Parse response
-   string response = CharArrayToString(resp, 0, resp_len, CP_UTF8);
    return ParseMLResponse(response);
 }
 
@@ -747,12 +766,13 @@ int GetTechnicalSignal()
    bool trend_up = (ema_fast[0] > ema_slow[0]);
    bool trend_down = (ema_fast[0] < ema_slow[0]);
 
-   //--- Generate signal
-   if(ema_bullish && rsi_bullish) signal = 1;
-   else if(trend_up && rsi_bullish && rsi[1] < 50) signal = 1;
+   //--- Generate signal (trend direction + RSI non-extreme as confirmation)
+   //--- ML walk-forward is the primary signal; technical only confirms direction
+   if(trend_up && rsi[0] < 75) signal = 1;       // Trend up + RSI not overbought
+   else if(ema_bullish) signal = 1;               // Fresh crossover always valid
 
-   if(ema_bearish && rsi_bearish) signal = -1;
-   else if(trend_down && rsi_bearish && rsi[1] > 50) signal = -1;
+   if(trend_down && rsi[0] > 25) signal = -1;    // Trend down + RSI not oversold
+   else if(ema_bearish) signal = -1;              // Fresh crossover always valid
 
    return signal;
 }

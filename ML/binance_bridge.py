@@ -60,11 +60,11 @@ class BinanceBridge:
         # URLs
         self.dashboard_url = os.getenv('DASHBOARD_URL', 'http://localhost:5000')
         self.ml_server_host = os.getenv('ML_SERVER_HOST', '127.0.0.1')
-        self.ml_server_port = int(os.getenv('ML_SERVER_PORT', '5555'))
+        self.ml_server_port = int(os.getenv('CRYPTO_ML_SERVER_PORT', '5560'))
 
         # Etat du trading crypto
         self.crypto_state = {
-            'trading_enabled': False,
+            'trading_enabled': True,
             'paper_trading': True,
             'balances': {},
             'prices': {},
@@ -77,9 +77,13 @@ class BinanceBridge:
 
         # Timing
         trading_config = self.config.get('trading', {})
-        self.update_interval = trading_config.get('update_interval', 2)
-        self.prediction_interval = trading_config.get('prediction_interval', 30)
+        self.update_interval = trading_config.get('update_interval', 60)
+        self.prediction_interval = trading_config.get('prediction_interval', 900)  # 15 min
         self.last_prediction_time = 0
+
+        # Trade cooldown: prevent rapid-fire trades on same symbol
+        self._last_trade_time = {}  # symbol -> timestamp
+        self._trade_cooldown = 3600  # 1 hour between trades on same symbol
 
         # Symboles a surveiller
         self.symbols = [s['symbol'] for s in self.config.get('symbols', [])]
@@ -109,8 +113,8 @@ class BinanceBridge:
             'trading': {
                 'enabled': False,
                 'paper_trading': True,
-                'update_interval': 2,
-                'prediction_interval': 30,
+                'update_interval': 60,
+                'prediction_interval': 300,
             }
         }
 
@@ -370,7 +374,10 @@ class BinanceBridge:
 
     def get_ml_prediction(self, symbol: str) -> Optional[Dict]:
         """
-        Obtient une prediction du serveur ML pour un symbole crypto.
+        Obtient une prediction du serveur ML crypto (walk-forward models).
+
+        Envoie 300 bars H1 OHLCV au crypto_ml_server (port 5560) qui
+        calcule les features en interne et retourne direction + confiance.
 
         Args:
             symbol: Symbole de la paire (ex: 'BTCUSDT')
@@ -379,78 +386,94 @@ class BinanceBridge:
             Dictionnaire de prediction ou None
         """
         try:
-            # Recupere les klines recentes
+            # Recupere 300 barres H1 (le serveur a besoin de 250+ pour le warmup)
             klines = self.client.get_klines(
                 symbol=symbol,
-                interval=Client.KLINE_INTERVAL_15MINUTE,
-                limit=100
+                interval=Client.KLINE_INTERVAL_1HOUR,
+                limit=300
             )
 
-            if not klines or len(klines) < 60:
+            if not klines or len(klines) < 250:
+                logger.warning(f"Insufficient klines for {symbol}: {len(klines) if klines else 0}")
                 return None
 
-            # Calcule les indicateurs
-            indicators = self.calculate_indicators(klines)
-            if not indicators:
-                return None
-
-            # Prepare la requete pour le serveur ML
-            features_list = [
-                indicators['ema_fast'], indicators['ema_medium'], indicators['ema_slow'],
-                indicators['ema_fast_prev'], indicators['ema_medium_prev'],
-                indicators['adx_value'], indicators['adx_plus_di'], indicators['adx_minus_di'],
-                indicators['rsi_value'], indicators['rsi_prev'],
-                indicators['macd_main'], indicators['macd_signal'], indicators['macd_histogram'],
-                indicators['macd_hist_prev'],
-                indicators['bb_upper'], indicators['bb_middle'], indicators['bb_lower'],
-                indicators['atr_value'],
-                indicators['price_close'], indicators['price_high'], indicators['price_low']
-            ]
-
+            # Prepare les donnees OHLCV au format attendu par crypto_ml_server
             request_data = {
-                'type': 'CRYPTO_PREDICT',
+                'action': 'predict',
                 'symbol': symbol,
-                'features': features_list
+                'spread': 0.0,
+                'data': {
+                    'time': [int(k[0] / 1000) for k in klines],
+                    'open': [float(k[1]) for k in klines],
+                    'high': [float(k[2]) for k in klines],
+                    'low': [float(k[3]) for k in klines],
+                    'close': [float(k[4]) for k in klines],
+                    'volume': [float(k[5]) for k in klines],
+                }
             }
 
-            # Envoie au serveur ML
+            # Envoie au serveur ML crypto (port 5560)
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            sock.settimeout(5)
+            sock.settimeout(30)  # Feature generation can take time
             sock.connect((self.ml_server_host, self.ml_server_port))
 
             sock.sendall(json.dumps(request_data).encode('utf-8'))
 
             response_data = b''
             while True:
-                chunk = sock.recv(4096)
+                chunk = sock.recv(65536)
                 if not chunk:
                     break
                 response_data += chunk
-                if b'}' in chunk:
+                if b'\n' in chunk:
                     break
 
             sock.close()
 
             if response_data:
-                result = json.loads(response_data.decode('utf-8'))
+                result = json.loads(response_data.decode('utf-8').strip())
                 if result.get('status') == 'OK':
                     confidence = result.get('confidence', 0)
                     if confidence != confidence:  # NaN check
                         confidence = 0.5
+
+                    direction = result.get('direction', 'HOLD')
+                    no_trade = result.get('no_trade', False)
+
+                    # Map server direction to bridge format
+                    if no_trade:
+                        prediction = 'HOLD'
+                    elif direction in ('BULLISH', 'BUY'):
+                        prediction = 'BUY'
+                    elif direction in ('BEARISH', 'SELL'):
+                        prediction = 'SELL'
+                    else:
+                        prediction = 'HOLD'
 
                     symbol_info = self.symbol_info.get(symbol, {})
 
                     return {
                         'symbol': symbol,
                         'shortname': symbol_info.get('shortname', symbol[:3]),
-                        'prediction': result.get('prediction', 'HOLD'),
+                        'prediction': prediction,
+                        'direction': direction,
                         'confidence': confidence,
+                        'quality_score': result.get('quality_score', 0),
+                        'regime': result.get('regime', 'UNKNOWN'),
+                        'no_trade': no_trade,
+                        'no_trade_reasons': result.get('no_trade_reasons', []),
+                        'bullish_prob': result.get('bullish_prob', 0.5),
+                        'bearish_prob': result.get('bearish_prob', 0.5),
                         'price': self.crypto_state['prices'].get(symbol, 0),
                         'timestamp': datetime.now().isoformat()
                     }
+                else:
+                    logger.warning(f"ML server error for {symbol}: {result.get('message', 'unknown')}")
 
+        except socket.timeout:
+            logger.warning(f"ML prediction timeout for {symbol}")
         except Exception as e:
-            logger.debug(f"ML prediction error for {symbol}: {e}")
+            logger.warning(f"ML prediction error for {symbol}: {e}")
 
         return None
 
@@ -513,6 +536,16 @@ class BinanceBridge:
                 'shortname': symbol_info.get('shortname', symbol[:3])
             }
 
+        # Update floating P&L for open BUY trades using current prices
+        trade_history = self.crypto_state.get('trade_history', [])
+        prices = self.crypto_state.get('prices', {})
+        for trade in trade_history:
+            if trade.get('side') == 'BUY' and trade.get('pnl', 0) == 0:
+                symbol = trade.get('symbol', '')
+                current_price = prices.get(symbol, 0)
+                if current_price > 0 and trade.get('price', 0) > 0:
+                    trade['pnl'] = round((current_price - trade['price']) * trade.get('qty', 0), 2)
+
         return {
             'crypto_enabled': self.crypto_state['trading_enabled'],
             'paper_trading': self.crypto_state['paper_trading'],
@@ -520,10 +553,151 @@ class BinanceBridge:
             'prices': formatted_prices,
             'total_value_usdt': self.crypto_state['total_value_usdt'],
             'predictions': self.crypto_state['predictions'],
+            'trade_history': trade_history[-30:],
             'open_orders': self.crypto_state['open_orders'],
             'ml_server_status': 'Connecte' if self.check_ml_server() else 'Deconnecte',
             'timestamp': datetime.now().isoformat()
         }
+
+    def execute_signals(self):
+        """Execute paper trades based on ML predictions.
+
+        Rules:
+        - Confidence >= 0.56 (aligned with walk-forward backtest threshold)
+        - 1 hour cooldown per symbol between trades
+        - Max 5% portfolio per symbol, 2% per trade
+        - Only BTC and ETH (best ML models)
+        - BULLISH/BUY -> open long, BEARISH/SELL -> close if holding
+        """
+        if not self.crypto_state['trading_enabled']:
+            return
+
+        now = time.time()
+        tradeable_symbols = ['BTCUSDT', 'ETHUSDT']
+
+        for pred in self.crypto_state.get('predictions', []):
+            symbol = pred.get('symbol', '')
+            if symbol not in tradeable_symbols:
+                continue
+
+            signal = pred.get('prediction', 'HOLD').upper()
+            direction = pred.get('direction', 'HOLD').upper()
+            confidence = pred.get('confidence', 0)
+            no_trade = pred.get('no_trade', True)
+
+            # Normalize signal
+            if direction in ('BULLISH', 'BUY'):
+                action = 'BUY'
+            elif direction in ('BEARISH', 'SELL'):
+                action = 'SELL'
+            else:
+                action = 'HOLD'
+
+            if no_trade or action == 'HOLD':
+                continue
+
+            # Cooldown check
+            last_trade = self._last_trade_time.get(symbol, 0)
+            if now - last_trade < self._trade_cooldown:
+                remaining = int(self._trade_cooldown - (now - last_trade))
+                logger.info(f"Cooldown {symbol}: {remaining}s remaining")
+                continue
+
+            # Confidence threshold aligned with WF backtest
+            if confidence < 0.56:
+                logger.info(f"Skip {symbol}: confidence {confidence:.1%} < 56%")
+                continue
+
+            balances = self.crypto_state.get('balances', {})
+            base_asset = symbol.replace('USDT', '')
+            current_holding = balances.get(base_asset, {}).get('total', 0)
+            price = self.crypto_state['prices'].get(symbol, 0)
+            if price <= 0:
+                logger.info(f"Skip {symbol}: no price data")
+                continue
+
+            holding_value = current_holding * price
+            total_value = self.crypto_state.get('total_value_usdt', 0)
+            if total_value <= 0:
+                logger.info(f"Skip {symbol}: no portfolio value")
+                continue
+
+            # Risk: 2% of portfolio per trade
+            risk_usdt = total_value * 0.02
+            logger.info(f"Signal {symbol}: {action} conf={confidence:.1%} holding={current_holding} ({holding_value:.2f}$) total={total_value:.2f}$ risk={risk_usdt:.2f}$")
+
+            try:
+                if action == 'BUY' and holding_value < total_value * 0.05:
+                    # Buy only if holding < 5% of portfolio
+                    qty = risk_usdt / price
+                    qty = self._round_qty(symbol, qty)
+
+                    if qty > 0:
+                        order = self.client.create_order(
+                            symbol=symbol, side='BUY',
+                            type='MARKET', quantity=qty
+                        )
+                        fill_price = self._get_fill_price(order, price)
+                        mise = fill_price * qty
+                        self._last_trade_time[symbol] = now
+                        logger.info(f"BUY {symbol}: {qty} @ ${fill_price:.2f} = ${mise:.2f} (conf={confidence:.1%})")
+                        self.crypto_state['trade_history'].append({
+                            'symbol': symbol, 'side': 'BUY', 'qty': qty,
+                            'price': fill_price, 'confidence': confidence,
+                            'mise': mise, 'pnl': 0,
+                            'time': datetime.now().isoformat()
+                        })
+
+                elif action == 'SELL' and current_holding > 0:
+                    # Sell all holdings when BEARISH signal
+                    qty = current_holding
+                    qty = self._round_qty(symbol, qty)
+
+                    if qty > 0:
+                        order = self.client.create_order(
+                            symbol=symbol, side='SELL',
+                            type='MARKET', quantity=qty
+                        )
+                        fill_price = self._get_fill_price(order, price)
+                        avg_buy = self._get_avg_buy_price(symbol)
+                        pnl = (fill_price - avg_buy) * qty if avg_buy > 0 else 0
+                        mise = fill_price * qty
+                        self._last_trade_time[symbol] = now
+                        logger.info(f"SELL {symbol}: {qty} @ ${fill_price:.2f} = ${mise:.2f}, P&L=${pnl:.2f} (conf={confidence:.1%})")
+                        self.crypto_state['trade_history'].append({
+                            'symbol': symbol, 'side': 'SELL', 'qty': qty,
+                            'price': fill_price, 'confidence': confidence,
+                            'mise': mise, 'pnl': round(pnl, 2),
+                            'time': datetime.now().isoformat()
+                        })
+
+            except Exception as e:
+                logger.warning(f"Trade execution error for {symbol}: {e}")
+
+    def _round_qty(self, symbol, qty):
+        """Round quantity to Binance precision."""
+        if 'BTC' in symbol:
+            return round(qty, 5)
+        elif 'ETH' in symbol:
+            return round(qty, 4)
+        else:
+            return round(qty, 2)
+
+    def _get_fill_price(self, order, fallback_price):
+        """Extract fill price from Binance order response."""
+        if order and order.get('fills'):
+            return float(order['fills'][0].get('price', fallback_price))
+        return fallback_price
+
+    def _get_avg_buy_price(self, symbol):
+        """Calculate average buy price for a symbol from trade history."""
+        buys = [t for t in self.crypto_state.get('trade_history', [])
+                if t.get('symbol') == symbol and t.get('side') == 'BUY']
+        if not buys:
+            return 0
+        total_cost = sum(t['price'] * t['qty'] for t in buys)
+        total_qty = sum(t['qty'] for t in buys)
+        return total_cost / total_qty if total_qty > 0 else 0
 
     def run(self):
         """Boucle principale du bridge"""
@@ -533,34 +707,41 @@ class BinanceBridge:
 
         try:
             while self.running:
-                # Recupere les donnees
-                self.get_account_balances()
-                self.get_prices()
-                self.get_open_orders()
-                self.calculate_portfolio_value()
+                try:
+                    # Recupere les donnees
+                    self.get_account_balances()
+                    self.get_prices()
+                    self.get_open_orders()
+                    self.calculate_portfolio_value()
 
-                # Predictions ML periodiques
-                current_time = time.time()
-                if current_time - self.last_prediction_time >= self.prediction_interval:
-                    if self.check_ml_server():
-                        predictions = []
-                        for symbol in self.symbols:
-                            pred = self.get_ml_prediction(symbol)
-                            if pred:
-                                predictions.append(pred)
+                    # Predictions ML periodiques
+                    current_time = time.time()
+                    if current_time - self.last_prediction_time >= self.prediction_interval:
+                        if self.check_ml_server():
+                            predictions = []
+                            for symbol in self.symbols:
+                                pred = self.get_ml_prediction(symbol)
+                                if pred:
+                                    predictions.append(pred)
 
-                        if predictions:
-                            self.crypto_state['predictions'] = predictions
-                            self.last_prediction_time = current_time
-                            logger.info(f"Predictions ML mises a jour pour {len(predictions)} cryptos")
+                            if predictions:
+                                self.crypto_state['predictions'] = predictions
+                                self.last_prediction_time = current_time
+                                logger.info(f"Predictions ML mises a jour pour {len(predictions)} cryptos")
 
-                # Envoie au dashboard
-                state = self.get_dashboard_state()
-                if self.send_to_dashboard(state):
-                    prices_str = ', '.join([f"{s[:3]}=${p:.2f}" for s, p in list(self.crypto_state['prices'].items())[:4]])
-                    logger.info(
-                        f"Crypto - Total=${self.crypto_state['total_value_usdt']:.2f} USDT | {prices_str}"
-                    )
+                                # Execute trades based on predictions
+                                self.execute_signals()
+
+                    # Envoie au dashboard
+                    state = self.get_dashboard_state()
+                    if self.send_to_dashboard(state):
+                        prices_str = ', '.join([f"{s[:3]}=${p:.2f}" for s, p in list(self.crypto_state['prices'].items())[:4]])
+                        logger.info(
+                            f"Crypto - Total=${self.crypto_state['total_value_usdt']:.2f} USDT | {prices_str}"
+                        )
+
+                except Exception as e:
+                    logger.warning(f"Cycle error (will retry): {e}")
 
                 time.sleep(self.update_interval)
 

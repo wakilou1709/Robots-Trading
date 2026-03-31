@@ -35,6 +35,15 @@ socketio = SocketIO(app, cors_allowed_origins=[
 ])
 
 logging.basicConfig(level=logging.INFO)
+
+@app.after_request
+def add_no_cache(response):
+    """Disable browser cache so dashboard always shows latest version."""
+    if 'text/html' in response.content_type:
+        response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '0'
+    return response
 logger = logging.getLogger(__name__)
 
 # ============================================================================
@@ -93,6 +102,7 @@ class BinaryTradingState:
     def to_dict(self):
         return {
             'binary_enabled': self.binary_enabled,
+            'trading_enabled': self.binary_enabled,
             'mode': self.mode,
             'balance': self.balance,
             'practice_balance': self.practice_balance,
@@ -191,8 +201,8 @@ class TradingState:
         self.max_daily_loss = 0.0
 
         # État actuel
-        self.current_balance = 10000.0  # Sera mis à jour par MT5
-        self.starting_balance = 10000.0
+        self.current_balance = 0.0  # Mis a jour par MT5
+        self.starting_balance = 0.0
         self.daily_profit = 0.0
         self.weekly_profit = 0.0
         self.total_profit = 0.0
@@ -288,12 +298,17 @@ binary_state = BinaryTradingState()
 # ============================================================================
 @app.route('/')
 def index():
-    return render_template('dashboard.html')
+    ml_servers = _check_ml_servers()
+    return render_template('dashboard.html', ml_servers=ml_servers)
 
 
 @app.route('/unified')
 def unified():
-    return render_template('dashboard_unified.html')
+    ml_servers = _check_ml_servers()
+    active_count = sum(1 for s in ml_servers.values() if s['status'] == 'Connecte')
+    return render_template('dashboard_unified.html',
+                           ml_servers=ml_servers,
+                           active_count=active_count)
 
 
 @app.route('/crypto')
@@ -386,6 +401,57 @@ def gold_prediction_update():
             trading_state.ml_predictions = trading_state.ml_predictions[-100:]
 
     return jsonify({'success': True})
+
+
+# ============================================================================
+# API FOR FOREX DASHBOARD
+# ============================================================================
+_forex_last_prediction = {}
+_forex_signals = []
+
+
+@app.route('/api/forex/prediction', methods=['POST'])
+def forex_prediction_update():
+    """Receive prediction updates from Forex ML server."""
+    global _forex_last_prediction
+    data = request.json
+
+    if data:
+        _forex_last_prediction = data
+        socketio.emit('forex_prediction', data)
+
+        # Add to ml_predictions for the main state
+        pred_entry = {
+            'symbol': data.get('symbol', 'FOREX'),
+            'prediction': data.get('direction', 'HOLD'),
+            'direction': data.get('direction', 'HOLD'),
+            'confidence': data.get('confidence', 0),
+            'quality_score': data.get('quality_score', 0),
+            'regime': data.get('regime', ''),
+            'no_trade': data.get('no_trade', False),
+            'no_trade_reasons': data.get('no_trade_reasons', []),
+            'price': data.get('price', 0),
+            'timestamp': data.get('timestamp', datetime.now().isoformat()),
+        }
+        trading_state.ml_predictions.append(pred_entry)
+        if len(trading_state.ml_predictions) > 100:
+            trading_state.ml_predictions = trading_state.ml_predictions[-100:]
+
+        # Keep last 50 forex signals
+        _forex_signals.append(pred_entry)
+        if len(_forex_signals) > 50:
+            _forex_signals[:] = _forex_signals[-50:]
+
+    return jsonify({'success': True})
+
+
+@app.route('/api/forex/state')
+def forex_state():
+    """Return forex-specific state."""
+    return jsonify({
+        'last_prediction': _forex_last_prediction,
+        'signals': _forex_signals,
+    })
 
 
 # ============================================================================
@@ -513,7 +579,163 @@ def get_state():
     state = trading_state.to_dict()
     state['crypto'] = crypto_state.to_dict()
     state['binary'] = binary_state.to_dict()
+    # Add real-time ML server status
+    state['ml_servers'] = _check_ml_servers()
     return jsonify(state)
+
+
+@app.route('/api/unified/state')
+def unified_state():
+    """Aggregated state for the unified command center dashboard."""
+    ml_servers = _check_ml_servers()
+    crypto = crypto_state.to_dict()
+    binary = binary_state.to_dict()
+
+    # Count active systems
+    active_count = sum(1 for s in ml_servers.values() if s['status'] == 'Connecte')
+
+    # Build per-system info
+    systems = {}
+    for key in ['forex', 'gold', 'indices', 'crypto']:
+        connected = ml_servers.get(key, {}).get('status') == 'Connecte'
+        systems[key] = {
+            'active': connected,
+            'port': ml_servers.get(key, {}).get('port', 0),
+        }
+
+    # Forex data from last prediction
+    systems['forex']['last_prediction'] = _forex_last_prediction
+    systems['forex']['signals_count'] = len(_forex_signals)
+
+    # Gold data
+    systems['gold']['last_prediction'] = _gold_last_prediction
+
+    # Indices data
+    systems['indices']['last_prediction'] = _indices_last_prediction
+
+    # Crypto data (has real balances)
+    systems['crypto']['balance'] = crypto.get('total_value_usdt', 0)
+    systems['crypto']['daily_pnl'] = crypto.get('daily_profit_usdt', 0)
+    systems['crypto']['trades_today'] = crypto.get('trades_today', 0)
+    systems['crypto']['wins_today'] = crypto.get('wins_today', 0)
+    systems['crypto']['losses_today'] = crypto.get('losses_today', 0)
+    systems['crypto']['win_rate'] = crypto.get('win_rate_today', 0)
+    systems['crypto']['predictions'] = crypto.get('predictions', [])
+    systems['crypto']['trade_history'] = crypto.get('trade_history', [])
+    systems['crypto']['paper_trading'] = crypto.get('paper_trading', True)
+
+    # Binary data (use ML server status + binary state)
+    binary_ml_connected = ml_servers.get('binary', {}).get('status') == 'Connecte'
+    systems['binary'] = {
+        'active': binary_ml_connected or binary.get('connected', False),
+        'port': ml_servers.get('binary', {}).get('port', 5558),
+        'balance': binary.get('balance', 0),
+        'daily_pnl': binary.get('daily_profit', 0),
+        'trades_today': binary.get('trades_today', 0),
+        'wins_today': binary.get('wins_today', 0),
+        'losses_today': binary.get('losses_today', 0),
+        'win_rate': binary.get('win_rate_today', 0),
+        'mode': binary.get('mode', 'PRACTICE'),
+        'predictions': _binary_predictions[-10:] if _binary_predictions else [],
+    }
+
+    # MT5 forex state (from EA updates)
+    mt5 = trading_state.to_dict()
+
+    # Recent predictions (all systems)
+    recent_predictions = mt5.get('ml_predictions', [])[-20:]
+
+    # Summary
+    total_capital = crypto.get('total_value_usdt', 0) + binary.get('balance', 0)
+    daily_pnl = crypto.get('daily_profit_usdt', 0) + binary.get('daily_profit', 0) + mt5.get('daily_profit', 0)
+    total_trades = crypto.get('trades_today', 0) + binary.get('trades_today', 0) + mt5.get('trades_today', 0)
+    total_wins = crypto.get('wins_today', 0) + binary.get('wins_today', 0) + mt5.get('wins_today', 0)
+    total_losses = crypto.get('losses_today', 0) + binary.get('losses_today', 0) + mt5.get('losses_today', 0)
+    win_rate = (total_wins / total_trades * 100) if total_trades > 0 else 0
+
+    return jsonify({
+        'systems': systems,
+        'summary': {
+            'total_capital': total_capital,
+            'daily_pnl': daily_pnl,
+            'total_trades': total_trades,
+            'total_wins': total_wins,
+            'total_losses': total_losses,
+            'win_rate': win_rate,
+            'active_systems': active_count,
+        },
+        'recent_predictions': recent_predictions,
+        'mt5': {
+            'balance': mt5.get('current_balance', 0),
+            'daily_profit': mt5.get('daily_profit', 0),
+            'trades_today': mt5.get('trades_today', 0),
+            'trading_enabled': mt5.get('trading_enabled', False),
+        },
+        'timestamp': datetime.now().isoformat(),
+    })
+
+
+def _check_ml_servers():
+    """Check which ML servers are actually running by testing TCP connections."""
+    import socket as sock_mod
+    servers = {
+        'forex': {'port': 5555, 'name': 'Forex ML'},
+        'gold': {'port': 5557, 'name': 'Gold ML'},
+        'binary': {'port': 5558, 'name': 'Binary ML'},
+        'indices': {'port': 5559, 'name': 'Indices ML'},
+        'crypto': {'port': 5560, 'name': 'Crypto ML'},
+    }
+    result = {}
+    for key, info in servers.items():
+        try:
+            s = sock_mod.socket(sock_mod.AF_INET, sock_mod.SOCK_STREAM)
+            s.settimeout(1)
+            s.connect(('127.0.0.1', info['port']))
+            s.close()
+            result[key] = {'status': 'Connecte', 'port': info['port'], 'name': info['name']}
+        except Exception:
+            result[key] = {'status': 'Deconnecte', 'port': info['port'], 'name': info['name']}
+    return result
+
+
+@app.route('/api/servers/status')
+def servers_status():
+    """Return real-time status of all ML servers."""
+    return jsonify(_check_ml_servers())
+
+
+# Store latest binary predictions
+_binary_predictions = []
+
+@app.route('/api/binary/prediction', methods=['POST'])
+def binary_prediction():
+    """Receive binary options predictions from binary_ml_server."""
+    data = request.json
+    if not data:
+        return jsonify({'status': 'error', 'message': 'No data'}), 400
+
+    # Store prediction
+    _binary_predictions.append(data)
+    if len(_binary_predictions) > 100:
+        _binary_predictions.pop(0)
+
+    # Update binary state
+    direction = data.get('direction', 'SKIP')
+    if direction in ('CALL', 'PUT') and not data.get('no_trade', True):
+        binary_state.trades_today += 1
+        binary_state.connected = True
+
+    # Broadcast to unified dashboard
+    socketio.emit('binary_prediction', data)
+
+    return jsonify({'status': 'ok'})
+
+
+@app.route('/api/binary/predictions')
+def binary_predictions_list():
+    """Get recent binary predictions."""
+    return jsonify(_binary_predictions[-50:])
+
 
 @app.route('/api/command', methods=['POST'])
 def send_command():
@@ -756,7 +978,10 @@ def emit_risk_notification(title, message, data=None):
 @socketio.on('connect')
 def handle_connect():
     logger.info("Client connecté au dashboard")
-    emit('state_update', trading_state.to_dict())
+    state = trading_state.to_dict()
+    state['crypto'] = crypto_state.to_dict()
+    state['binary'] = binary_state.to_dict()
+    emit('state_update', state)
 
 @socketio.on('disconnect')
 def handle_disconnect():
@@ -764,7 +989,10 @@ def handle_disconnect():
 
 @socketio.on('request_update')
 def handle_request_update():
-    emit('state_update', trading_state.to_dict())
+    state = trading_state.to_dict()
+    state['crypto'] = crypto_state.to_dict()
+    state['binary'] = binary_state.to_dict()
+    emit('state_update', state)
 
 @socketio.on('send_command')
 def handle_command(data):
@@ -772,7 +1000,10 @@ def handle_command(data):
     params = data.get('params', {})
     result = process_command(command, params)
     emit('command_result', result)
-    emit('state_update', trading_state.to_dict(), broadcast=True)
+    state = trading_state.to_dict()
+    state['crypto'] = crypto_state.to_dict()
+    state['binary'] = binary_state.to_dict()
+    emit('state_update', state, broadcast=True)
 
 # ============================================================================
 # API POUR LE ROBOT MT5
@@ -906,6 +1137,22 @@ def binance_update():
                 )
                 socketio.emit('signal_update', pred)
 
+    if 'trade_history' in data:
+        crypto_state.trade_history = data['trade_history']
+        # Emit trade notifications for new trades
+        for trade in data['trade_history']:
+            if trade.get('notified'):
+                continue
+            trade['notified'] = True
+            socketio.emit('trade_executed', {
+                'symbol': trade.get('symbol', ''),
+                'type': trade.get('side', 'BUY'),
+                'volume': trade.get('qty', 0),
+                'profit': trade.get('pnl', 0),
+                'price': trade.get('price', 0),
+                'confidence': trade.get('confidence', 0),
+            })
+
     if 'open_orders' in data:
         crypto_state.open_orders = data['open_orders']
 
@@ -955,6 +1202,10 @@ def iqoption_update():
     if 'connected' in data:
         binary_state.connected = data['connected']
         binary_state.connection_status = "Connecte" if data['connected'] else "Deconnecte"
+
+    # Bridge sends trading_enabled → map to binary_enabled
+    if 'trading_enabled' in data:
+        binary_state.binary_enabled = data['trading_enabled']
 
     if 'balance' in data:
         binary_state.balance = data['balance']

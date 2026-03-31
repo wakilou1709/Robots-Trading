@@ -92,7 +92,7 @@ class WalkForwardPredictor:
         self.selected_features = self.metadata['selected_features']
         self.ensemble_weights = np.array(self.metadata['ensemble_weights'])
         self.confidence_threshold = 0.55  # Lowered from 0.58 for more trades
-        self.meta_threshold = self.metadata.get('meta_threshold', 0.60)
+        self.meta_threshold = 0.50  # Lowered from 0.60 — was blocking 88% of signals
 
         # 4 base models
         for name in MODEL_NAMES:
@@ -216,7 +216,7 @@ class WalkForwardPredictor:
             agreement = np.array([max(model_dirs.sum(), (1 - model_dirs).sum())])
             meta_X = np.column_stack([X_scaled, [[confidence]], model_proba_cols, agreement.reshape(1, -1)])
             meta_proba = self.meta_model.predict_proba(meta_X)[0, 1]
-            high_conf = confidence >= 0.60
+            high_conf = confidence >= 0.57  # Lowered from 0.60 — allow more signals through
             if meta_proba < self.meta_threshold and not high_conf:
                 meta_reject = True
                 direction = "HOLD"

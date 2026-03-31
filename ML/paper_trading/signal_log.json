@@ -1,0 +1,15 @@
+[
+  {
+    "symbol": "EURUSD",
+    "timestamp": "2026-02-12T09:59:56.934270",
+    "direction": "SELL",
+    "direction_code": 0,
+    "confidence": 0.3932,
+    "quality": 57.45,
+    "regime": "TREND_WEAK",
+    "regime_code": 1,
+    "should_trade": true,
+    "current_price": 1.18871,
+    "current_atr": 0.0011521428571428713
+  }
+]

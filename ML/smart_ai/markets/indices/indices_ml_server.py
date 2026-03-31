@@ -16,6 +16,7 @@ from typing import Dict, Optional, Any
 from pathlib import Path
 import joblib
 import threading
+import requests
 
 # Setup logging
 logging.basicConfig(
@@ -232,6 +233,10 @@ class IndicesMLServer:
         self.socket = None
         self.running = False
 
+        # Prediction cache (avoid repeated slow API calls)
+        self._prediction_cache = {}  # symbol -> (timestamp, response)
+        self._cache_ttl = 300  # 5 minutes
+
     def _calculate_atr(self, ohlcv_data: Dict, period: int = 14) -> Optional[float]:
         """Calculate ATR from OHLCV data sent by the EA."""
         try:
@@ -395,6 +400,15 @@ class IndicesMLServer:
             symbol = request.get('symbol', 'US500')
             ohlcv = request.get('ohlcv', {})
 
+            # Check cache first
+            if symbol in self._prediction_cache:
+                cached_time, cached_response = self._prediction_cache[symbol]
+                age = (datetime.now() - cached_time).total_seconds()
+                if age < self._cache_ttl:
+                    logger.info(f"Cache hit for {symbol} (age={age:.0f}s)")
+                    cached_response['cached'] = True
+                    return cached_response
+
             # Get prediction
             prediction = self.predictor.predict(symbol, ohlcv)
 
@@ -467,6 +481,12 @@ class IndicesMLServer:
                 f"market_open={response.get('market_open')}"
             )
 
+            # Push to dashboard
+            self._push_to_dashboard(response, ohlcv)
+
+            # Cache response
+            self._prediction_cache[symbol] = (datetime.now(), response)
+
             return response
 
         elif action == 'status':
@@ -487,18 +507,55 @@ class IndicesMLServer:
         else:
             return {'status': 'ERROR', 'message': f'Unknown action: {action}'}
 
+    def _push_to_dashboard(self, response: Dict, ohlcv: Dict):
+        """Push prediction to dashboard for real-time display."""
+        try:
+            close_arr = ohlcv.get('close', [])
+            price = float(close_arr[-1]) if close_arr else 0.0
+            dashboard_data = {
+                'symbol': response.get('symbol', ''),
+                'direction': response.get('direction', 'HOLD'),
+                'confidence': response.get('direction_confidence', 0),
+                'quality_score': response.get('trade_quality', 0),
+                'vix_regime': response.get('vix_regime', ''),
+                'no_trade': response.get('no_trade', False),
+                'no_trade_reasons': response.get('no_trade_reasons', []),
+                'price': price,
+                'timestamp': response.get('timestamp', datetime.now().isoformat()),
+            }
+            requests.post(
+                'http://localhost:5000/api/indices/prediction',
+                json=dashboard_data,
+                timeout=2
+            )
+        except Exception:
+            pass  # Dashboard may not be running
+
     def handle_client(self, client_socket, address):
         """Handle client connection"""
         logger.info(f"Connection from {address}")
 
         try:
             # Receive data
+            client_socket.settimeout(30)
             data = b''
             while True:
-                chunk = client_socket.recv(4096)
+                try:
+                    chunk = client_socket.recv(65536)
+                except socket.timeout:
+                    break
                 if not chunk:
                     break
                 data += chunk
+                # Try to parse as JSON (EA may not send \n)
+                try:
+                    decoded = data.decode('utf-8').strip()
+                    end = decoded.rfind('}')
+                    if end >= 0:
+                        json.loads(decoded[:end + 1])
+                        break  # Valid JSON received
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    pass
                 if b'\n' in data:
                     break
 
@@ -512,20 +569,26 @@ class IndicesMLServer:
                 # Handle request
                 response = self.handle_request(request)
 
-                # Send response
-                response_json = json.dumps(response) + '\n'
+                # Send response (compact JSON for MQL5 parser compatibility)
+                response_json = json.dumps(response, separators=(',', ':')) + '\n'
                 client_socket.sendall(response_json.encode('utf-8'))
                 logger.info(f"Response sent: status={response.get('status')}")
 
         except Exception as e:
             logger.error(f"Error handling client: {e}")
-            error_response = json.dumps({'status': 'ERROR', 'message': str(e)}) + '\n'
+            error_response = json.dumps({'status': 'ERROR', 'message': str(e)}, separators=(',', ':')) + '\n'
             try:
                 client_socket.sendall(error_response.encode('utf-8'))
             except Exception:
                 logger.debug("Failed to send error response to client")
 
         finally:
+            try:
+                client_socket.shutdown(socket.SHUT_WR)
+                import time
+                time.sleep(0.5)
+            except Exception:
+                pass
             client_socket.close()
 
     def start(self):
@@ -533,7 +596,7 @@ class IndicesMLServer:
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.socket.bind((self.host, self.port))
-        self.socket.listen(5)
+        self.socket.listen(20)
         self.running = True
 
         logger.info(f"Indices ML Server started on {self.host}:{self.port}")

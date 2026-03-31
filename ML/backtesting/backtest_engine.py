@@ -85,6 +85,7 @@ SYMBOL_COSTS = {
     'XAGUSD': {'spread_pips': 5.0, 'commission_per_lot': 10.0, 'slippage_pips': 2.0, 'pip_size': 0.01, 'pip_value_usd': 50.0},
     'US500': {'spread_pips': 0.5, 'commission_per_lot': 5.0, 'slippage_pips': 0.3, 'pip_size': 0.01, 'pip_value_usd': 10.0},
     'BTCUSD': {'spread_pips': 50.0, 'commission_per_lot': 0.0, 'slippage_pips': 20.0, 'pip_size': 1.0, 'pip_value_usd': 1.0},
+    'BTCUSDT': {'spread_pips': 50.0, 'commission_per_lot': 0.0, 'slippage_pips': 20.0, 'pip_size': 1.0, 'pip_value_usd': 1.0},
     'ETHUSDT': {'spread_pips': 3.0, 'commission_per_lot': 0.0, 'slippage_pips': 2.0, 'pip_size': 0.10, 'pip_value_usd': 1.0},
 }
 

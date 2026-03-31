@@ -1,6 +1,8 @@
 # =============================================================================
-# ProTrendEA - Configuration IQ Option (Trading Binaire)
+# IQ Option Bridge Configuration - ML Powered
 # =============================================================================
+# Trading signals come from Binary ML Server (port 5558)
+# Walk-forward stacking ensemble: 71-74% WR (breakeven: 55.6%)
 
 # Connexion IQ Option
 connection:
@@ -8,154 +10,65 @@ connection:
   password: "@Dawakloo1987"
   mode: "PRACTICE"  # PRACTICE ou REAL
 
-# Actifs a trader
+# Assets (ML models available for these 5 forex pairs)
 assets:
   forex:
     - symbol: "EURUSD"
-      name: "Euro/Dollar"
       enabled: true
     - symbol: "GBPUSD"
-      name: "Livre/Dollar"
       enabled: true
     - symbol: "USDJPY"
-      name: "Dollar/Yen"
       enabled: true
     - symbol: "AUDUSD"
-      name: "Aussie/Dollar"
       enabled: true
     - symbol: "USDCAD"
-      name: "Dollar/CAD"
-      enabled: true
-    - symbol: "EURGBP"
-      name: "Euro/Livre"
       enabled: true
 
-  crypto:
-    - symbol: "BTCUSD"
-      name: "Bitcoin"
-      enabled: true
-    - symbol: "ETHUSD"
-      name: "Ethereum"
-      enabled: true
-
-  indices:
-    - symbol: "SPX"
-      name: "S&P 500"
-      enabled: false  # Non disponible sur IQ Option
-    - symbol: "NASDAQ"
-      name: "NASDAQ 100"
-      enabled: false  # Non disponible sur IQ Option
-
-  commodities:
-    - symbol: "XAUUSD"
-      name: "Gold"
-      enabled: true
-    - symbol: "XAGUSD"
-      name: "Silver"
-      enabled: true
-
-# Parametres de trading - OPTIMISE POUR $100/JOUR
+# Trading parameters - FLAT STAKING (no martingale)
 trading:
-  # Montant par trade (en devise du compte)
-  default_amount: 2.0
+  # Flat stake: 2% of balance per trade
+  risk_per_trade_pct: 2.0
   min_amount: 1.0
   max_amount: 50.0
 
-  # Pourcentage du solde par trade
-  risk_per_trade_pct: 2.5
+  # Expiration (seconds) - 5 minutes matches ML model's 4-bar H1 expiry
+  default_expiration: 300
 
-  # Mode Martingale MODIFIEE (version securisee)
+  # Payout rate (typical IQ Option)
+  payout_rate: 0.80
+
+  # NO MARTINGALE - flat staking is proven more profitable
+  # Martingale with 80% payout needs 2.25x multiplier minimum
+  # and blows accounts faster than flat staking with 71%+ WR
   martingale:
-    enabled: true
-    multiplier: 1.5        # Plus sur que 2.0
-    max_steps: 4           # Max 4 etapes puis reset
-    reset_on_win: true     # Retour a mise de base apres gain
-    stop_on_max_loss: true # Arret si max steps atteint
+    enabled: false
 
-  # Durees d'expiration disponibles (en secondes)
-  expirations:
-    turbo: [60, 120, 180, 300]      # 1-5 minutes
-    short: [300, 600, 900]          # 5-15 minutes
-    medium: [900, 1800, 3600]       # 15-60 minutes
-
-  # L'IA choisit l'expiration optimale
-  auto_expiration: true
-  default_expiration: 300  # 5 minutes par defaut
-
-# Parametres ML - OPTIMISE POUR HAUTE PRECISION
+# ML Server
 ml:
-  # Confiance minimale pour placer un trade
-  min_confidence: 0.68  # Legerement plus bas pour plus de trades
+  # Scan interval (seconds between prediction cycles)
+  prediction_interval: 60
 
-  # Filtrer les signaux contradictoires
-  filter_conflicting_signals: true
+  # Min confidence handled by ML server (58%)
+  # Bridge does not override ML server's filtering
+  min_confidence: 0.58
 
-  # Nombre de confirmations requises
-  min_confirmations: 2
-
-  # Intervalle entre predictions (secondes)
-  prediction_interval: 20  # Plus rapide
-
-# Gestion du risque - OBJECTIF $100/JOUR
+# Risk management
 risk_management:
-  # Pertes consecutives max avant pause
-  max_consecutive_losses: 4  # Permet Martingale 4 steps
+  # Max consecutive losses before pause
+  max_consecutive_losses: 5
 
-  # Perte journaliere max (% du solde)
-  max_daily_loss_pct: 15.0  # $50 max sur $300+
+  # Max daily loss (% of balance)
+  max_daily_loss_pct: 15.0
 
-  # Profit journalier cible (% du solde)
-  daily_target_pct: 30.0  # Vise $100 sur $300+
+  # Max trades per day (all pairs combined)
+  max_trades_per_day: 30
 
-  # Stop trading quand objectif atteint
-  stop_on_daily_target: true
-
-  # Nombre max de trades par jour
-  max_trades_per_day: 40
-
-  # Pause apres perte max (minutes)
-  pause_after_max_loss: 30  # Pause plus courte
-
-  # Heures de trading (format 24h, UTC)
+  # Trading hours handled by ML server (8-20 UTC)
   trading_hours:
-    start: "06:00"
-    end: "22:00"
-
-# Indicateurs techniques
-indicators:
-  # RSI
-  rsi:
-    period: 14
-    overbought: 70
-    oversold: 30
-
-  # Stochastic
-  stochastic:
-    k_period: 14
-    d_period: 3
-    slowing: 3
-    overbought: 80
-    oversold: 20
-
-  # MACD
-  macd:
-    fast: 12
-    slow: 26
-    signal: 9
-
-  # Bollinger Bands
-  bollinger:
-    period: 20
-    std_dev: 2.0
-
-  # Moving Averages
-  ma:
-    fast: 9
-    medium: 21
-    slow: 50
+    start: "08:00"
+    end: "20:00"
 
 # Dashboard
 dashboard:
-  update_interval: 2  # secondes
-  show_chart: true
-  sound_alerts: true
+  url: "http://localhost:5000"
+  update_interval: 5

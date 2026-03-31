@@ -83,8 +83,8 @@ trading:
     high_confidence_threshold: 0.80  # Seuil haute confiance (position plus grande)
 
   # Timing des updates
-  update_interval: 2                  # Intervalle update dashboard en secondes
-  prediction_interval: 30             # Intervalle predictions ML en secondes
+  update_interval: 60                  # Intervalle update dashboard en secondes
+  prediction_interval: 900             # Intervalle predictions ML (15 min)
 
 # =============================================================================
 # COLLECTE DE DONNEES

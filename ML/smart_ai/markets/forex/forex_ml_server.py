@@ -110,6 +110,10 @@ class ForexMLServer:
         self._active_positions: Dict[str, bool] = {}
         self._position_lock = threading.Lock()
 
+        # Prediction cache (avoid repeated slow API calls)
+        self._prediction_cache = {}  # symbol -> (timestamp, response)
+        self._cache_ttl = 300  # 5 minutes cache
+
         # Statistics
         self.stats = {
             'requests': 0,
@@ -127,7 +131,7 @@ class ForexMLServer:
 
         try:
             self.socket.bind((self.host, self.port))
-            self.socket.listen(5)
+            self.socket.listen(20)
             self.running = True
             self.stats['start_time'] = datetime.now()
 
@@ -207,12 +211,13 @@ class ForexMLServer:
 
             try:
                 response = self._process_request(request)
-                response_json = json.dumps(response)
+                # Compact JSON for MQL5 parser compatibility
+                response_json = json.dumps(response, separators=(',', ':')) + '\n'
                 client_socket.sendall(response_json.encode('utf-8'))
             except Exception as e:
                 logger.error(f"Request processing error: {e}")
                 error_response = {"status": "ERROR", "message": str(e)}
-                client_socket.sendall(json.dumps(error_response).encode('utf-8'))
+                client_socket.sendall((json.dumps(error_response, separators=(',', ':')) + '\n').encode('utf-8'))
                 self.stats['errors'] += 1
 
         except Exception as e:
@@ -220,6 +225,13 @@ class ForexMLServer:
                 logger.error(f"Client handler error: {e}")
             self.stats['errors'] += 1
         finally:
+            # Signal end of data, brief delay for client to read, then close
+            try:
+                client_socket.shutdown(socket.SHUT_WR)
+                import time
+                time.sleep(0.5)
+            except Exception:
+                pass
             client_socket.close()
 
     def _process_request(self, request: Dict[str, Any]) -> Dict[str, Any]:
@@ -275,6 +287,15 @@ class ForexMLServer:
             }
 
         try:
+            # Check cache first (avoid slow API calls on every request)
+            if symbol in self._prediction_cache:
+                cached_time, cached_response = self._prediction_cache[symbol]
+                age = (datetime.now() - cached_time).total_seconds()
+                if age < self._cache_ttl:
+                    logger.info(f"Cache hit for {symbol} (age={age:.0f}s)")
+                    cached_response['cached'] = True
+                    return cached_response
+
             # Extract data
             data = request.get('data', {})
             spread = request.get('spread', 1.5)
@@ -300,7 +321,7 @@ class ForexMLServer:
                 df.index = pd.to_datetime(data['time'], unit='s')
             else:
                 # Generate synthetic hourly DatetimeIndex ending at current time
-                from datetime import datetime, timedelta
+                from datetime import timedelta
                 now = datetime.utcnow().replace(minute=0, second=0, microsecond=0)
                 idx = pd.date_range(end=now, periods=len(df), freq='h')
                 df.index = idx
@@ -371,6 +392,9 @@ class ForexMLServer:
                 f"Quality: {quality_score} | Regime: {prediction.get('regime')} | "
                 f"NoTrade: {no_trade}"
             )
+
+            # Cache response
+            self._prediction_cache[symbol] = (datetime.now(), response)
 
             return response
 

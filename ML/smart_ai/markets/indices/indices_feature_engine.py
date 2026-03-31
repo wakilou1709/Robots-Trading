@@ -367,7 +367,7 @@ class IndicesFeatureEngine:
         if isinstance(df.index, pd.DatetimeIndex):
             dt = df.index
         elif 'time' in df.columns:
-            dt = pd.to_datetime(df['time'])
+            dt = pd.DatetimeIndex(pd.to_datetime(df['time']))
         else:
             # Create dummy time features
             features['hour_sin'] = 0

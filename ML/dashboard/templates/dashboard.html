@@ -4,11 +4,49 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ProTrendEA - Dashboard de Controle</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="/static/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.min.js"></script>
+    <script src="/static/js/chart.min.js"></script>
+    <script src="/static/js/socket.io.min.js"></script>
+    <!-- Bootstrap grid fallback when CDN is unavailable -->
+    <style>
+        *,*::before,*::after{box-sizing:border-box}
+        .container-fluid{width:100%;padding-right:12px;padding-left:12px;margin-right:auto;margin-left:auto}
+        .row{display:flex;flex-wrap:wrap;margin-right:-12px;margin-left:-12px}
+        .row>*{flex-shrink:0;width:100%;max-width:100%;padding-right:12px;padding-left:12px}
+        .g-4{gap:0!important;--bs-gutter-x:1.5rem;--bs-gutter-y:1.5rem;margin-right:calc(-.5 * var(--bs-gutter-x));margin-left:calc(-.5 * var(--bs-gutter-x))}
+        .g-4>*{padding-right:calc(var(--bs-gutter-x) * .5);padding-left:calc(var(--bs-gutter-x) * .5);margin-bottom:var(--bs-gutter-y)}
+        .g-2>*{padding-right:.25rem;padding-left:.25rem;margin-bottom:.5rem}
+        .col-12{flex:0 0 auto;width:100%}
+        @media(min-width:768px){.col-md-3{flex:0 0 auto;width:25%}.col-md-4{flex:0 0 auto;width:33.333%}.col-md-6{flex:0 0 auto;width:50%}}
+        @media(min-width:992px){.col-lg-4{flex:0 0 auto;width:33.333%}.col-lg-6{flex:0 0 auto;width:50%}}
+        .d-flex{display:flex!important}.d-grid{display:grid!important}
+        .flex-wrap{flex-wrap:wrap!important}.flex-grow-1{flex-grow:1!important}
+        .justify-content-between{justify-content:space-between!important}
+        .justify-content-center{justify-content:center!important}
+        .align-items-center{align-items:center!important}
+        .align-items-start{align-items:flex-start!important}
+        .text-center{text-align:center!important}.text-end{text-align:end!important}
+        .text-muted{color:#6c757d!important}
+        .mb-0{margin-bottom:0!important}.mb-1{margin-bottom:.25rem!important}.mb-2{margin-bottom:.5rem!important}.mb-3{margin-bottom:1rem!important}.mb-4{margin-bottom:1.5rem!important}
+        .mt-1{margin-top:.25rem!important}.mt-2{margin-top:.5rem!important}.mt-3{margin-top:1rem!important}.mt-4{margin-top:1.5rem!important}
+        .ms-1{margin-left:.25rem!important}.ms-2{margin-left:.5rem!important}.me-1{margin-right:.25rem!important}.me-2{margin-right:.5rem!important}
+        .p-2{padding:.5rem!important}.p-3{padding:1rem!important}.px-4{padding-right:1.5rem!important;padding-left:1.5rem!important}.py-4{padding-top:1.5rem!important;padding-bottom:1.5rem!important}
+        .gap-3{gap:1rem!important}
+        .h-100{height:100%!important}.w-100{width:100%!important}
+        .fw-bold{font-weight:700!important}.fw-semibold,.fw-600{font-weight:600!important}
+        .fs-5{font-size:1.25rem!important}
+        .badge{display:inline-block;padding:.35em .65em;font-size:.75em;font-weight:700;border-radius:.375rem}
+        .table{width:100%;margin-bottom:1rem;color:inherit;border-collapse:collapse}
+        .table th,.table td{padding:.5rem;border-bottom:1px solid rgba(255,255,255,.1)}
+        .table-dark{color:#fff;background-color:#212529}
+        .table-hover>tbody>tr:hover{background-color:rgba(255,255,255,.075)}
+        .table-responsive{overflow-x:auto;-webkit-overflow-scrolling:touch}
+        .btn{display:inline-block;padding:.375rem .75rem;border:1px solid transparent;border-radius:.375rem;cursor:pointer}
+        .nav{display:flex;flex-wrap:wrap;padding-left:0;margin-bottom:0;list-style:none}
+        small{font-size:.875em}strong{font-weight:bolder}
+    </style>
     <style>
         :root {
             --bg-primary: #e8eef5;
@@ -780,8 +818,8 @@
                     <div class="stat-icon blue">
                         <i class="fas fa-wallet"></i>
                     </div>
-                    <div class="stat-value" id="currentBalance">$10,000.00</div>
-                    <div class="stat-label">Balance Actuelle</div>
+                    <div class="stat-value" id="currentBalance">En attente MT5...</div>
+                    <div class="stat-label">Balance MT5</div>
                 </div>
             </div>
             <div class="col-md-3">
@@ -808,8 +846,8 @@
                     <div class="stat-icon purple">
                         <i class="fas fa-brain"></i>
                     </div>
-                    <div class="stat-value fs-5" id="mlStatus">Deconnecte</div>
-                    <div class="stat-label">Serveur ML</div>
+                    <div class="stat-value fs-5" id="mlStatus" style="color: {% if ml_servers.forex.status == 'Connecte' %}#00ff88{% else %}#ff4444{% endif %}">{% if ml_servers.forex.status == 'Connecte' %}Connecte{% else %}Deconnecte{% endif %}</div>
+                    <div class="stat-label">Serveur ML (port {{ ml_servers.forex.port }})</div>
                 </div>
             </div>
         </div>
@@ -941,7 +979,7 @@
                         <i class="fas fa-history"></i>
                         Historique des Trades
                     </div>
-                    <div class="card-body-neo" style="max-height: 350px; overflow-y: auto;">
+                    <div class="card-body-neo" style="max-height: 500px; overflow-y: auto;">
                         <div id="tradeHistory">
                             <p class="text-muted text-center py-4">Aucun trade enregistre</p>
                         </div>
@@ -968,7 +1006,7 @@
 
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/js/bootstrap.bundle.min.js"></script>
     <script>
         // Connexion WebSocket
         const socket = io();
@@ -996,9 +1034,11 @@
 
         // Mise a jour de l'interface
         function updateUI(state) {
-            // Balance
-            document.getElementById('currentBalance').textContent =
-                '$' + state.current_balance.toLocaleString('en-US', {minimumFractionDigits: 2});
+            // Balance - ne pas ecraser si MT5 n'a pas encore envoye de donnees
+            if (state.current_balance > 0) {
+                document.getElementById('currentBalance').textContent =
+                    '$' + state.current_balance.toLocaleString('en-US', {minimumFractionDigits: 2});
+            }
 
             // Profit du jour
             const profitEl = document.getElementById('dailyProfit');
@@ -1011,8 +1051,7 @@
             document.getElementById('winRate').textContent =
                 'Win Rate: ' + state.win_rate_today.toFixed(1) + '% (' + state.wins_today + 'W/' + state.losses_today + 'L)';
 
-            // ML Status
-            document.getElementById('mlStatus').textContent = state.ml_server_status;
+            // ML Status - ne pas ecraser, gere par checkMLServers()
 
             // Trading status
             const statusEl = document.getElementById('tradingStatus');
@@ -1060,24 +1099,35 @@
                 return;
             }
 
-            let html = '';
+            // Total floating P&L
+            let totalPnl = 0;
+            positions.forEach(p => totalPnl += (p.profit || 0));
+            const totalClass = totalPnl >= 0 ? 'profit-positive' : 'profit-negative';
+
+            let html = `<div style="margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--text-secondary);">P&L flottant: <span class="${totalClass}" style="font-weight:600;">$${totalPnl.toFixed(2)}</span></div>`;
             positions.forEach(pos => {
                 const profitClass = pos.profit >= 0 ? 'profit-positive' : 'profit-negative';
                 const typeClass = pos.type === 'BUY' ? 'position-buy' : 'position-sell';
                 const typeBg = pos.type === 'BUY' ? 'background: var(--gradient-green);' : 'background: var(--gradient-red);';
+                const isJPY = pos.symbol && pos.symbol.includes('JPY');
+                const digits = isJPY ? 3 : (pos.symbol && (pos.symbol.includes('XAU') || pos.symbol.includes('GOLD')) ? 2 : 5);
                 html += `
                     <div class="position-card ${typeClass}">
                         <div class="d-flex justify-content-between align-items-center">
                             <strong style="color: var(--text-primary);">${pos.symbol}</strong>
-                            <span class="badge-neo" style="${typeBg} color: white;">${pos.type}</span>
+                            <span style="font-size:0.7rem; color: var(--text-secondary);">#${pos.ticket || ''}</span>
+                            <span class="badge-neo" style="${typeBg} color: white;">${pos.type} ${pos.volume}</span>
                         </div>
-                        <div class="d-flex justify-content-between mt-2">
-                            <small class="text-muted">Lot: ${pos.volume}</small>
-                            <span class="${profitClass}" style="font-weight: 600;">$${pos.profit.toFixed(2)}</span>
+                        <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.3rem;">
+                            Open: ${pos.open_price ? pos.open_price.toFixed(digits) : '-'} | Now: ${pos.current_price ? pos.current_price.toFixed(digits) : '-'}
                         </div>
-                        <button class="neo-btn w-100 mt-2 py-2" onclick="closePosition(${pos.ticket})" style="font-size: 0.85rem;">
-                            <i class="fas fa-times text-danger"></i> Fermer
-                        </button>
+                        <div style="font-size: 0.8rem; color: var(--text-secondary);">
+                            SL: ${pos.sl ? pos.sl.toFixed(digits) : 'Aucun'} | TP: ${pos.tp ? pos.tp.toFixed(digits) : 'Aucun'}
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-2">
+                            <span class="${profitClass}" style="font-weight: 600; font-size: 1.1rem;">$${pos.profit.toFixed(2)}</span>
+                            ${pos.swap ? '<small class="text-muted">Swap: $' + pos.swap.toFixed(2) + '</small>' : ''}
+                        </div>
                     </div>
                 `;
             });
@@ -1124,13 +1174,28 @@
                 return;
             }
 
-            let html = '<table class="table table-neo"><thead><tr><th>Symbole</th><th>Type</th><th>Profit</th></tr></thead><tbody>';
-            trades.slice(-20).reverse().forEach(trade => {
+            // Calculate total P&L
+            let totalPnl = 0;
+            trades.forEach(t => totalPnl += (t.profit || 0));
+            const totalClass = totalPnl >= 0 ? 'profit-positive' : 'profit-negative';
+
+            let html = `<div style="margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--text-secondary);">${trades.length} trades clotures (7j) | P&L: <span class="${totalClass}" style="font-weight:600;">$${totalPnl.toFixed(2)}</span></div>`;
+            html += '<table class="table table-neo"><thead><tr><th>Date</th><th>Symbole</th><th>Type</th><th>Lot</th><th>Open</th><th>Close</th><th>Profit</th></tr></thead><tbody>';
+            trades.slice(-50).reverse().forEach(trade => {
                 const profitClass = trade.profit >= 0 ? 'profit-positive' : 'profit-negative';
+                const date = trade.time ? new Date(trade.time).toLocaleDateString('fr-FR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '-';
+                const isJPY = trade.symbol && trade.symbol.includes('JPY');
+                const digits = isJPY ? 3 : 5;
+                const openP = trade.open_price ? trade.open_price.toFixed(digits) : '-';
+                const closeP = trade.close_price ? trade.close_price.toFixed(digits) : (trade.price ? trade.price.toFixed(digits) : '-');
                 html += `
                     <tr>
+                        <td style="font-size:0.8rem; color:var(--text-secondary);">${date}</td>
                         <td style="font-weight: 500;">${trade.symbol}</td>
-                        <td>${trade.type}</td>
+                        <td><span style="color: ${trade.type === 'BUY' ? 'var(--accent-green)' : 'var(--accent-red)'}; font-weight:500;">${trade.type}</span></td>
+                        <td>${trade.volume || '-'}</td>
+                        <td style="font-size:0.85rem;">${openP}</td>
+                        <td style="font-size:0.85rem;">${closeP}</td>
                         <td class="${profitClass}" style="font-weight: 600;">$${trade.profit.toFixed(2)}</td>
                     </tr>
                 `;
@@ -1584,6 +1649,26 @@
         setTimeout(() => {
             addNotification('info', 'Dashboard connecte', 'Systeme de notifications actif. Vous recevrez des alertes pour les signaux, trades et risques.');
         }, 1000);
+
+        // Poll real ML server status every 10s
+        async function checkMLServers() {
+            try {
+                const resp = await fetch('/api/servers/status');
+                if (!resp.ok) return;
+                const servers = await resp.json();
+                const mlEl = document.getElementById('mlStatus');
+                const forexML = servers.forex || {};
+                if (forexML.status === 'Connecte') {
+                    mlEl.textContent = 'Connecte';
+                    mlEl.style.color = '#00ff88';
+                } else {
+                    mlEl.textContent = 'Deconnecte';
+                    mlEl.style.color = '#ff4444';
+                }
+            } catch(e) {}
+        }
+        checkMLServers();
+        setInterval(checkMLServers, 10000);
     </script>
 </body>
 </html>

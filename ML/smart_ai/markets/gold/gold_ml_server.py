@@ -95,6 +95,10 @@ class GoldMLServer:
         self.signal_log_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_signal_log()
 
+        # Prediction cache (avoid repeated 20-30s API calls)
+        self._prediction_cache = {}  # symbol -> (timestamp, response)
+        self._cache_ttl = 300  # 5 minutes cache
+
         # Statistics
         self.stats = {
             'requests': 0,
@@ -111,7 +115,7 @@ class GoldMLServer:
 
         try:
             self.socket.bind((self.host, self.port))
-            self.socket.listen(5)
+            self.socket.listen(20)
             self.running = True
             self.stats['start_time'] = datetime.now()
 
@@ -198,19 +202,19 @@ class GoldMLServer:
                     # Process request
                     response = self._process_request(request)
 
-                    # Send response
-                    response_json = json.dumps(response)
+                    # Send response (compact JSON for MQL5 parser compatibility)
+                    response_json = json.dumps(response, separators=(',', ':')) + '\n'
                     client_socket.sendall(response_json.encode('utf-8'))
 
                 except json.JSONDecodeError as e:
                     logger.error(f"JSON decode error: {e}")
                     error_response = {"status": "ERROR", "message": str(e)}
-                    client_socket.sendall(json.dumps(error_response).encode('utf-8'))
+                    client_socket.sendall((json.dumps(error_response, separators=(',', ':')) + '\n').encode('utf-8'))
                     self.stats['errors'] += 1
                 except Exception as e:
                     logger.error(f"Request processing error: {e}")
                     error_response = {"status": "ERROR", "message": str(e)}
-                    client_socket.sendall(json.dumps(error_response).encode('utf-8'))
+                    client_socket.sendall((json.dumps(error_response, separators=(',', ':')) + '\n').encode('utf-8'))
                     self.stats['errors'] += 1
 
                 break  # One request per connection (EA reconnects each time)
@@ -220,6 +224,12 @@ class GoldMLServer:
                 logger.error(f"Client handler error: {e}")
             self.stats['errors'] += 1
         finally:
+            try:
+                client_socket.shutdown(socket.SHUT_WR)
+                import time
+                time.sleep(0.5)
+            except Exception:
+                pass
             client_socket.close()
 
     def _process_request(self, request: Dict[str, Any]) -> Dict[str, Any]:
@@ -275,6 +285,17 @@ class GoldMLServer:
             }
 
         try:
+            # Check cache first (avoid 20-30s API calls on every request)
+            symbol = request.get('symbol', 'XAUUSD')
+            cache_key = symbol
+            if cache_key in self._prediction_cache:
+                cached_time, cached_response = self._prediction_cache[cache_key]
+                age = (datetime.now() - cached_time).total_seconds()
+                if age < self._cache_ttl:
+                    logger.info(f"Cache hit for {symbol} (age={age:.0f}s)")
+                    cached_response['cached'] = True
+                    return cached_response
+
             # Extract data
             data = request.get('data', {})
             spread = request.get('spread', 3.0)
@@ -300,7 +321,7 @@ class GoldMLServer:
                 df.index = pd.to_datetime(data['time'], unit='s')
             else:
                 # Generate synthetic hourly DatetimeIndex ending at current time
-                from datetime import datetime, timedelta
+                from datetime import timedelta
                 now = datetime.utcnow().replace(minute=0, second=0, microsecond=0)
                 idx = pd.date_range(end=now, periods=len(df), freq='h')
                 df.index = idx
@@ -371,6 +392,9 @@ class GoldMLServer:
                 f"Quality: {quality_score} | Regime: {prediction.get('regime')} | "
                 f"NoTrade: {no_trade}"
             )
+
+            # Cache the response (avoid 20-30s API calls on subsequent requests)
+            self._prediction_cache[cache_key] = (datetime.now(), response)
 
             return response
 
