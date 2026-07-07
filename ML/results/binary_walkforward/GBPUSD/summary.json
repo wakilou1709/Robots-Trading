@@ -1,0 +1,15 @@
+{
+  "symbol": "GBPUSD",
+  "total_trades": 3429,
+  "win_rate": 74.07407407407408,
+  "total_return_pct": 512860767806.7451,
+  "sharpe_ratio": 12.296296002808802,
+  "sortino_ratio": 22.83885058946621,
+  "max_drawdown": 20.38783053862829,
+  "expected_return_per_trade": 0.3333333333333335,
+  "final_capital": 51286076790674.516,
+  "payout_rate": 0.8,
+  "breakeven_wr": 55.55555555555556,
+  "n_folds": 5,
+  "profitable_folds": 5
+}

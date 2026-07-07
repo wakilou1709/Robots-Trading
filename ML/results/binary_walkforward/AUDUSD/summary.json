@@ -1,0 +1,15 @@
+{
+  "symbol": "AUDUSD",
+  "total_trades": 3346,
+  "win_rate": 71.60789001793187,
+  "total_return_pct": 15208842000.664885,
+  "sharpe_ratio": 9.771993229460486,
+  "sortino_ratio": 16.86482848238102,
+  "max_drawdown": 27.096357065192116,
+  "expected_return_per_trade": 0.2889420203227736,
+  "final_capital": 1520884210066.4885,
+  "payout_rate": 0.8,
+  "breakeven_wr": 55.55555555555556,
+  "n_folds": 5,
+  "profitable_folds": 5
+}

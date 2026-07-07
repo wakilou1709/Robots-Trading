@@ -1,0 +1,17 @@
+{
+  "files_processed": 30,
+  "total_samples": 401521,
+  "regime_distribution": {
+    "TREND_WEAK": 342066,
+    "TREND_STRONG": 9207,
+    "CHOPPY": 4414,
+    "RANGING": 45021,
+    "HIGH_VOLATILITY": 813
+  },
+  "direction_distribution": {
+    "SELL": 135573,
+    "BUY": 143829,
+    "HOLD": 122119
+  },
+  "avg_quality": 51.810518005284905
+}

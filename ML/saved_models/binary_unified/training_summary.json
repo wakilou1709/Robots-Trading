@@ -1,0 +1,26 @@
+{
+  "model_type": "binary",
+  "symbols": [
+    "EURUSD",
+    "GBPUSD",
+    "USDJPY"
+  ],
+  "trained_at": "2026-02-12T03:04:09.594233",
+  "results": {
+    "EURUSD": {
+      "best_accuracy": 0.542713567839196,
+      "optimal_threshold": 0.5,
+      "kelly_fraction": 0.11892797319932999
+    },
+    "GBPUSD": {
+      "best_accuracy": 0.5172798216276476,
+      "optimal_threshold": 0.5,
+      "kelly_fraction": 0.09773318468970635
+    },
+    "USDJPY": {
+      "best_accuracy": 0.4963524130190797,
+      "optimal_threshold": 0.5,
+      "kelly_fraction": 0.0
+    }
+  }
+}

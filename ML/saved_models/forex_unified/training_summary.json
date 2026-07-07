@@ -1,0 +1,38 @@
+{
+  "model_type": "forex",
+  "symbols": [
+    "EURUSD",
+    "GBPUSD",
+    "USDJPY",
+    "AUDUSD",
+    "USDCAD"
+  ],
+  "trained_at": "2026-02-12T02:53:11.543122",
+  "results": {
+    "EURUSD": {
+      "best_accuracy": 0.49585921325051757,
+      "optimal_threshold": 0.5,
+      "kelly_fraction": 0.0
+    },
+    "GBPUSD": {
+      "best_accuracy": 0.507183908045977,
+      "optimal_threshold": 0.5,
+      "kelly_fraction": 0.08931992337164751
+    },
+    "USDJPY": {
+      "best_accuracy": 0.5159176029962547,
+      "optimal_threshold": 0.5,
+      "kelly_fraction": 0.09659800249687889
+    },
+    "AUDUSD": {
+      "best_accuracy": 0.508363201911589,
+      "optimal_threshold": 0.5,
+      "kelly_fraction": 0.09030266825965752
+    },
+    "USDCAD": {
+      "best_accuracy": 0.5090702947845805,
+      "optimal_threshold": 0.5,
+      "kelly_fraction": 0.0908919123204838
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "symbol": "USDCAD",
+  "total_trades": 3498,
+  "win_rate": 73.27044025157232,
+  "total_return_pct": 291711965054.8538,
+  "sharpe_ratio": 11.26211267257348,
+  "sortino_ratio": 19.98792678001505,
+  "max_drawdown": 24.74455949734111,
+  "expected_return_per_trade": 0.3188679245283018,
+  "final_capital": 29171196515485.383,
+  "payout_rate": 0.8,
+  "breakeven_wr": 55.55555555555556,
+  "n_folds": 5,
+  "profitable_folds": 5
+}

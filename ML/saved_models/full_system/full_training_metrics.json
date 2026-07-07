@@ -1,0 +1,82 @@
+{
+  "direction": {
+    "cv_scores": [
+      0.4017241379310345,
+      0.43020147229755906,
+      0.4347345989926385,
+      0.4034870205346765,
+      0.40015497869043004
+    ],
+    "mean_accuracy": 0.41406044168926776,
+    "std_accuracy": 0.015134709616257043,
+    "top_features": {
+      "season_season_is_newyork": 0.043789319694042206,
+      "season_season_is_london": 0.031404562294483185,
+      "cal_should_avoid": 0.030412379652261734,
+      "vol_atr_percentile": 0.02353040687739849,
+      "tech_volatility_20": 0.01777842454612255,
+      "vol_medium_term": 0.014316101558506489,
+      "vol_atr_ratio": 0.014001202769577503,
+      "season_season_is_overlap": 0.013081775046885014,
+      "exec_volatility_ratio": 0.013056118041276932,
+      "season_season_timing_quality": 0.011974255554378033,
+      "season_season_eom_bullish": 0.011778219603002071,
+      "season_season_low_liquidity": 0.011660946533083916,
+      "vol_regime": 0.011608276516199112,
+      "season_season_is_year_end": 0.011539200320839882,
+      "cal_pre_fomc": 0.011497627012431622,
+      "season_season_day_of_week": 0.011152510531246662,
+      "season_season_near_holiday": 0.010657966136932373,
+      "cal_high_impact_today": 0.010475486516952515,
+      "season_season_week_of_month": 0.010440001264214516,
+      "season_season_eom_bearish": 0.01022309623658657
+    }
+  },
+  "regime": {
+    "cv_scores": [
+      0.9945563734986439,
+      0.9964354901201085,
+      0.998237117396358,
+      0.9947500968616815,
+      0.9969197985277024
+    ],
+    "mean_accuracy": 0.996179775280899,
+    "std_accuracy": 0.0013802242422047283,
+    "top_features": {
+      "tech_adx": 0.791041374206543,
+      "tech_macd": 0.08133404701948166,
+      "mom_20": 0.011566143482923508,
+      "mom_higher_highs": 0.0112566277384758,
+      "mom_10": 0.007293711882084608,
+      "vol_atr_percentile": 0.006844603456556797,
+      "exec_volatility_ratio": 0.006712776143103838,
+      "tech_macd_signal": 0.0060036880895495415,
+      "smc_smc_in_discount": 0.005845852196216583,
+      "tech_returns_20": 0.005442445166409016,
+      "smc_smc_in_premium": 0.00503821624442935,
+      "season_season_session_quality": 0.0035326064098626375,
+      "vol_atr_ratio": 0.0035011814907193184,
+      "tech_returns_10": 0.003201665123924613,
+      "mom_5": 0.0027037891559302807,
+      "tech_bb_position": 0.00225508282892406,
+      "of_of_price_vs_poc": 0.002229731297120452,
+      "vol_regime": 0.0016107514966279268,
+      "tech_returns_5": 0.001495065400376916,
+      "season_season_is_overlap": 0.0014752632705494761
+    }
+  },
+  "quality": {
+    "cv_scores": [
+      -0.028755903244018555,
+      -0.003432750701904297,
+      0.0011966824531555176,
+      -0.0028742551803588867,
+      0.0010293126106262207
+    ],
+    "mean_r2": -0.0065673828125,
+    "std_r2": 0.011258650362428735
+  },
+  "feature_count": 116,
+  "sample_count": 309723,
+  "training_date": "2026-02-13T03:55:17.640002"
+}

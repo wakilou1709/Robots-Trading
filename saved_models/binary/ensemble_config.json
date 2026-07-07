@@ -1,0 +1,38 @@
+{
+  "models": [
+    "binary_lstm",
+    "binary_gru",
+    "binary_cnn_lstm",
+    "binary_attention",
+    "binary_xgboost",
+    "binary_lightgbm"
+  ],
+  "accuracy": 0.5960888459681314,
+  "method": "majority_vote",
+  "confidence_thresholds": {
+    "binary_xgboost": {
+      "optimal_threshold": 0.65,
+      "high_conf_accuracy": 0.8868880135059088
+    },
+    "binary_lightgbm": {
+      "optimal_threshold": 0.6,
+      "high_conf_accuracy": 0.8152746425884123
+    },
+    "binary_lstm": {
+      "optimal_threshold": 0.5,
+      "high_conf_accuracy": 0.5830516658619025
+    },
+    "binary_gru": {
+      "optimal_threshold": 0.5,
+      "high_conf_accuracy": 0.5960888459681314
+    },
+    "binary_cnn_lstm": {
+      "optimal_threshold": 0.55,
+      "high_conf_accuracy": 0.5899513776337115
+    },
+    "binary_attention": {
+      "optimal_threshold": 0.5,
+      "high_conf_accuracy": 0.5941574118783196
+    }
+  }
+}

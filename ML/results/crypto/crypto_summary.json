@@ -1,0 +1,9 @@
+{
+  "avg_return_pct": -565.9135317459974,
+  "total_aggregate_return_pct": -10186.443571427953,
+  "avg_win_rate": 42.59259259259259,
+  "avg_sharpe_ratio": 0.26454696833453545,
+  "symbols_tested": 18,
+  "profitable_symbols": 9,
+  "timestamp": "2026-02-13T08:37:24.645032"
+}

@@ -1,0 +1,1500 @@
+{
+  "symbol": "XAUUSD",
+  "timeframe": "H1",
+  "training_results": {
+    "symbol": "XAUUSD",
+    "timeframe": "H1",
+    "n_samples": 49788,
+    "n_features": 80,
+    "selected_features": [
+      "ratio_vs_avg",
+      "gold_silver_ratio",
+      "nominal_yield_10y",
+      "ichi_tk_dist",
+      "dxy_value",
+      "ichi_kumo_thickness",
+      "dist_to_nearest_below",
+      "between_rounds_position",
+      "dist_to_nearest_above",
+      "dist_to_nearest_round",
+      "atr_14",
+      "bb_width_50",
+      "obv_slope",
+      "sma_50_slope",
+      "ema_200_dist",
+      "ema_50_dist",
+      "sma_200_slope",
+      "ichi_chikou_position",
+      "hours_to_any_event_base",
+      "williams_r_14",
+      "stoch_k_14",
+      "smc_fvg_count",
+      "season_day_pattern",
+      "sma_200_dist",
+      "di_diff_21",
+      "risk_skewness",
+      "gold_london_ny_overlap",
+      "bullish_engulfing",
+      "returns_2",
+      "atr_21",
+      "smc_at_ob",
+      "gold_year_end",
+      "micro_mm_signal",
+      "gold_cot_commercial_divergence",
+      "rsi_9",
+      "fundamental_score",
+      "risk_tail_score",
+      "risk_var_95",
+      "micro_agg_buying",
+      "of_volume_increasing",
+      "corr_dollar_strength",
+      "gold_q1",
+      "event_risk_score",
+      "sma_21_slope",
+      "adx_21",
+      "smc_structure_confidence",
+      "consec_bullish",
+      "adx_14",
+      "bb_squeeze_50",
+      "sma_100_dist",
+      "mtf_confluence_score",
+      "gold_cot_extreme_positioning",
+      "mtf_htf_strong_up",
+      "risk_vol_regime_high",
+      "rate_differential",
+      "rsi_21",
+      "season_low_liquidity",
+      "of_stacked_imbalances",
+      "di_diff_14",
+      "mtf_trend_alignment",
+      "corr_dollar_down",
+      "of_bearish_pressure",
+      "smc_at_fvg",
+      "gold_friday",
+      "mtf_entry_quality",
+      "gold_cot_quote_net_pct",
+      "smc_ob_count",
+      "ema_100_dist",
+      "volume_trend",
+      "macd_signal",
+      "mtf_structure_score",
+      "gold_cot_quote_extreme_long",
+      "retail_change_7d",
+      "ma_spread_50_200",
+      "ichi_price_kijun_dist",
+      "gold_hour_cos",
+      "ema_9_dist",
+      "bb_width_20",
+      "dxy_index",
+      "high_low_range"
+    ],
+    "train_pool_size": 44810,
+    "holdout_size": 4978,
+    "train_size": 35848,
+    "val_size": 8962,
+    "xgb_accuracy": 0.6042178085248828,
+    "lgb_accuracy": 0.614929703191252,
+    "rf_accuracy": 0.5824592724838206,
+    "gb_accuracy": 0.6110243249274715,
+    "ensemble_accuracy": 0.6108011604552556,
+    "ensemble_weights": [
+      0.2504393673110721,
+      0.2548792896124318,
+      0.24142077513643512,
+      0.253260567940061
+    ],
+    "holdout_accuracy": 0.620530333467256,
+    "holdout_xgb": 0.592607472880675,
+    "holdout_lgb": 0.6106870229007634,
+    "holdout_rf": 0.5978304539975894,
+    "holdout_gb": 0.5881880273202089,
+    "overfitting_gap": -0.00972917301200038,
+    "walk_forward_accuracy": 0.5648846153846154,
+    "walk_forward_models": {
+      "xgboost": {
+        "mean_accuracy": 0.5627179487179489,
+        "std_accuracy": 0.04067314915836869,
+        "min_accuracy": 0.475,
+        "max_accuracy": 0.65
+      },
+      "lightgbm": {
+        "mean_accuracy": 0.5564871794871795,
+        "std_accuracy": 0.03898248903057712,
+        "min_accuracy": 0.468,
+        "max_accuracy": 0.645
+      },
+      "random_forest": {
+        "mean_accuracy": 0.5683717948717948,
+        "std_accuracy": 0.04478670503687993,
+        "min_accuracy": 0.472,
+        "max_accuracy": 0.654
+      },
+      "gradient_boosting": {
+        "mean_accuracy": 0.5659230769230769,
+        "std_accuracy": 0.038739686545059535,
+        "min_accuracy": 0.476,
+        "max_accuracy": 0.655
+      }
+    },
+    "confidence_analysis": {
+      "55%": {
+        "accuracy": 0.6776523702031603,
+        "coverage": 0.44495781438328647,
+        "n_samples": 2215
+      },
+      "60%": {
+        "accuracy": 0.7270531400966184,
+        "coverage": 0.0831659300924066,
+        "n_samples": 414
+      },
+      "65%": {
+        "accuracy": 0.7619047619047619,
+        "coverage": 0.008437123342707915,
+        "n_samples": 42
+      },
+      "70%": {
+        "accuracy": 1.0,
+        "coverage": 0.0002008838891120932,
+        "n_samples": 1
+      }
+    },
+    "regime_accuracy": 0.8286096853380942,
+    "trained_at": "2026-02-22T18:02:17.816988"
+  },
+  "feature_importance": {
+    "features": [
+      "ratio_vs_avg",
+      "gold_silver_ratio",
+      "nominal_yield_10y",
+      "ichi_tk_dist",
+      "dxy_value",
+      "ichi_kumo_thickness",
+      "dist_to_nearest_below",
+      "between_rounds_position",
+      "dist_to_nearest_above",
+      "dist_to_nearest_round",
+      "atr_14",
+      "bb_width_50",
+      "obv_slope",
+      "sma_50_slope",
+      "ema_200_dist",
+      "ema_50_dist",
+      "sma_200_slope",
+      "ichi_chikou_position",
+      "hours_to_any_event_base",
+      "williams_r_14",
+      "stoch_k_14",
+      "smc_fvg_count",
+      "season_day_pattern",
+      "sma_200_dist",
+      "di_diff_21",
+      "risk_skewness",
+      "gold_london_ny_overlap",
+      "bullish_engulfing",
+      "returns_2",
+      "atr_21",
+      "smc_at_ob",
+      "gold_year_end",
+      "micro_mm_signal",
+      "gold_cot_commercial_divergence",
+      "rsi_9",
+      "fundamental_score",
+      "risk_tail_score",
+      "risk_var_95",
+      "micro_agg_buying",
+      "of_volume_increasing",
+      "corr_dollar_strength",
+      "gold_q1",
+      "event_risk_score",
+      "sma_21_slope",
+      "adx_21",
+      "smc_structure_confidence",
+      "consec_bullish",
+      "adx_14",
+      "bb_squeeze_50",
+      "sma_100_dist",
+      "mtf_confluence_score",
+      "gold_cot_extreme_positioning",
+      "mtf_htf_strong_up",
+      "risk_vol_regime_high",
+      "rate_differential",
+      "rsi_21",
+      "season_low_liquidity",
+      "of_stacked_imbalances",
+      "di_diff_14",
+      "mtf_trend_alignment",
+      "corr_dollar_down",
+      "of_bearish_pressure",
+      "smc_at_fvg",
+      "gold_friday",
+      "mtf_entry_quality",
+      "gold_cot_quote_net_pct",
+      "smc_ob_count",
+      "ema_100_dist",
+      "volume_trend",
+      "macd_signal",
+      "mtf_structure_score",
+      "gold_cot_quote_extreme_long",
+      "retail_change_7d",
+      "ma_spread_50_200",
+      "ichi_price_kijun_dist",
+      "gold_hour_cos",
+      "ema_9_dist",
+      "bb_width_20",
+      "dxy_index",
+      "high_low_range"
+    ],
+    "scores": [
+      0.1141325673241802,
+      0.10931092868489634,
+      0.0929645901975158,
+      0.08075402478046345,
+      0.07661981267110463,
+      0.0643061651861061,
+      0.028384596932213402,
+      0.02836972671182525,
+      0.027982637953809064,
+      0.026041903862192628,
+      0.019075807055897398,
+      0.017961137936440386,
+      0.016274905462344114,
+      0.016244074023621824,
+      0.015069846460720182,
+      0.014921813147328988,
+      0.014203379440552277,
+      0.013732125900265846,
+      0.013191691408640738,
+      0.012621770903748164,
+      0.012452345133440179,
+      0.011952299465518346,
+      0.011764078673340617,
+      0.01174619688781453,
+      0.011632143006107709,
+      0.011340443967571279,
+      0.010943552960663405,
+      0.01083855838781278,
+      0.010731752187477017,
+      0.010484881091726184,
+      0.010465553930707694,
+      0.010246100453067175,
+      0.009792003479872191,
+      0.009657443758547712,
+      0.00963739274572184,
+      0.009574293041016313,
+      0.00950333188031216,
+      0.009456965017810903,
+      0.009105989554856864,
+      0.009095684652500768,
+      0.008935926913679504,
+      0.008902617779872113,
+      0.008746161402273245,
+      0.008522107846609783,
+      0.008438601779028554,
+      0.008432101456969043,
+      0.00831093157104501,
+      0.008304182054046372,
+      0.008243204333542309,
+      0.008226730952217487,
+      0.008005239897938887,
+      0.007968251699616014,
+      0.007957894379478248,
+      0.007864892126599354,
+      0.007823660732148685,
+      0.007820708602578996,
+      0.007505919091302049,
+      0.007470000964843404,
+      0.007416868092122497,
+      0.007258606432258619,
+      0.007144385046489399,
+      0.0071413610160409036,
+      0.007105293410615943,
+      0.007039086969347741,
+      0.006823148864657069,
+      0.00681364271615581,
+      0.006478725426656062,
+      0.006461325354228276,
+      0.0063152296448050205,
+      0.006022273762388508,
+      0.005770801782532642,
+      0.005685336151112219,
+      0.00559966562165215,
+      0.005506567022594444,
+      0.00526241125718796,
+      0.005238900901336274,
+      0.005238202667980252,
+      0.0051218621850159796,
+      0.005025993551548202,
+      0.004999538412260085
+    ],
+    "all_features": [
+      {
+        "feature": "ratio_vs_avg",
+        "importance": 0.1141325673241802
+      },
+      {
+        "feature": "gold_silver_ratio",
+        "importance": 0.10931092868489634
+      },
+      {
+        "feature": "nominal_yield_10y",
+        "importance": 0.0929645901975158
+      },
+      {
+        "feature": "ichi_tk_dist",
+        "importance": 0.08075402478046345
+      },
+      {
+        "feature": "dxy_value",
+        "importance": 0.07661981267110463
+      },
+      {
+        "feature": "ichi_kumo_thickness",
+        "importance": 0.0643061651861061
+      },
+      {
+        "feature": "dist_to_nearest_below",
+        "importance": 0.028384596932213402
+      },
+      {
+        "feature": "between_rounds_position",
+        "importance": 0.02836972671182525
+      },
+      {
+        "feature": "dist_to_nearest_above",
+        "importance": 0.027982637953809064
+      },
+      {
+        "feature": "dist_to_nearest_round",
+        "importance": 0.026041903862192628
+      },
+      {
+        "feature": "atr_14",
+        "importance": 0.019075807055897398
+      },
+      {
+        "feature": "bb_width_50",
+        "importance": 0.017961137936440386
+      },
+      {
+        "feature": "obv_slope",
+        "importance": 0.016274905462344114
+      },
+      {
+        "feature": "sma_50_slope",
+        "importance": 0.016244074023621824
+      },
+      {
+        "feature": "ema_200_dist",
+        "importance": 0.015069846460720182
+      },
+      {
+        "feature": "ema_50_dist",
+        "importance": 0.014921813147328988
+      },
+      {
+        "feature": "sma_200_slope",
+        "importance": 0.014203379440552277
+      },
+      {
+        "feature": "ichi_chikou_position",
+        "importance": 0.013732125900265846
+      },
+      {
+        "feature": "hours_to_any_event_base",
+        "importance": 0.013191691408640738
+      },
+      {
+        "feature": "williams_r_14",
+        "importance": 0.012621770903748164
+      },
+      {
+        "feature": "stoch_k_14",
+        "importance": 0.012452345133440179
+      },
+      {
+        "feature": "smc_fvg_count",
+        "importance": 0.011952299465518346
+      },
+      {
+        "feature": "season_day_pattern",
+        "importance": 0.011764078673340617
+      },
+      {
+        "feature": "sma_200_dist",
+        "importance": 0.01174619688781453
+      },
+      {
+        "feature": "di_diff_21",
+        "importance": 0.011632143006107709
+      },
+      {
+        "feature": "risk_skewness",
+        "importance": 0.011340443967571279
+      },
+      {
+        "feature": "gold_london_ny_overlap",
+        "importance": 0.010943552960663405
+      },
+      {
+        "feature": "bullish_engulfing",
+        "importance": 0.01083855838781278
+      },
+      {
+        "feature": "returns_2",
+        "importance": 0.010731752187477017
+      },
+      {
+        "feature": "atr_21",
+        "importance": 0.010484881091726184
+      },
+      {
+        "feature": "smc_at_ob",
+        "importance": 0.010465553930707694
+      },
+      {
+        "feature": "gold_year_end",
+        "importance": 0.010246100453067175
+      },
+      {
+        "feature": "micro_mm_signal",
+        "importance": 0.009792003479872191
+      },
+      {
+        "feature": "gold_cot_commercial_divergence",
+        "importance": 0.009657443758547712
+      },
+      {
+        "feature": "rsi_9",
+        "importance": 0.00963739274572184
+      },
+      {
+        "feature": "fundamental_score",
+        "importance": 0.009574293041016313
+      },
+      {
+        "feature": "risk_tail_score",
+        "importance": 0.00950333188031216
+      },
+      {
+        "feature": "risk_var_95",
+        "importance": 0.009456965017810903
+      },
+      {
+        "feature": "micro_agg_buying",
+        "importance": 0.009105989554856864
+      },
+      {
+        "feature": "of_volume_increasing",
+        "importance": 0.009095684652500768
+      },
+      {
+        "feature": "corr_dollar_strength",
+        "importance": 0.008935926913679504
+      },
+      {
+        "feature": "gold_q1",
+        "importance": 0.008902617779872113
+      },
+      {
+        "feature": "event_risk_score",
+        "importance": 0.008746161402273245
+      },
+      {
+        "feature": "sma_21_slope",
+        "importance": 0.008522107846609783
+      },
+      {
+        "feature": "adx_21",
+        "importance": 0.008438601779028554
+      },
+      {
+        "feature": "smc_structure_confidence",
+        "importance": 0.008432101456969043
+      },
+      {
+        "feature": "consec_bullish",
+        "importance": 0.00831093157104501
+      },
+      {
+        "feature": "adx_14",
+        "importance": 0.008304182054046372
+      },
+      {
+        "feature": "bb_squeeze_50",
+        "importance": 0.008243204333542309
+      },
+      {
+        "feature": "sma_100_dist",
+        "importance": 0.008226730952217487
+      },
+      {
+        "feature": "mtf_confluence_score",
+        "importance": 0.008005239897938887
+      },
+      {
+        "feature": "gold_cot_extreme_positioning",
+        "importance": 0.007968251699616014
+      },
+      {
+        "feature": "mtf_htf_strong_up",
+        "importance": 0.007957894379478248
+      },
+      {
+        "feature": "risk_vol_regime_high",
+        "importance": 0.007864892126599354
+      },
+      {
+        "feature": "rate_differential",
+        "importance": 0.007823660732148685
+      },
+      {
+        "feature": "rsi_21",
+        "importance": 0.007820708602578996
+      },
+      {
+        "feature": "season_low_liquidity",
+        "importance": 0.007505919091302049
+      },
+      {
+        "feature": "of_stacked_imbalances",
+        "importance": 0.007470000964843404
+      },
+      {
+        "feature": "di_diff_14",
+        "importance": 0.007416868092122497
+      },
+      {
+        "feature": "mtf_trend_alignment",
+        "importance": 0.007258606432258619
+      },
+      {
+        "feature": "corr_dollar_down",
+        "importance": 0.007144385046489399
+      },
+      {
+        "feature": "of_bearish_pressure",
+        "importance": 0.0071413610160409036
+      },
+      {
+        "feature": "smc_at_fvg",
+        "importance": 0.007105293410615943
+      },
+      {
+        "feature": "gold_friday",
+        "importance": 0.007039086969347741
+      },
+      {
+        "feature": "mtf_entry_quality",
+        "importance": 0.006823148864657069
+      },
+      {
+        "feature": "gold_cot_quote_net_pct",
+        "importance": 0.00681364271615581
+      },
+      {
+        "feature": "smc_ob_count",
+        "importance": 0.006478725426656062
+      },
+      {
+        "feature": "ema_100_dist",
+        "importance": 0.006461325354228276
+      },
+      {
+        "feature": "volume_trend",
+        "importance": 0.0063152296448050205
+      },
+      {
+        "feature": "macd_signal",
+        "importance": 0.006022273762388508
+      },
+      {
+        "feature": "mtf_structure_score",
+        "importance": 0.005770801782532642
+      },
+      {
+        "feature": "gold_cot_quote_extreme_long",
+        "importance": 0.005685336151112219
+      },
+      {
+        "feature": "retail_change_7d",
+        "importance": 0.00559966562165215
+      },
+      {
+        "feature": "ma_spread_50_200",
+        "importance": 0.005506567022594444
+      },
+      {
+        "feature": "ichi_price_kijun_dist",
+        "importance": 0.00526241125718796
+      },
+      {
+        "feature": "gold_hour_cos",
+        "importance": 0.005238900901336274
+      },
+      {
+        "feature": "ema_9_dist",
+        "importance": 0.005238202667980252
+      },
+      {
+        "feature": "bb_width_20",
+        "importance": 0.0051218621850159796
+      },
+      {
+        "feature": "dxy_index",
+        "importance": 0.005025993551548202
+      },
+      {
+        "feature": "high_low_range",
+        "importance": 0.004999538412260085
+      },
+      {
+        "feature": "news_sentiment_combined",
+        "importance": 0.0049708933644974085
+      },
+      {
+        "feature": "smc_has_choch",
+        "importance": 0.004958727344243075
+      },
+      {
+        "feature": "mtf_momentum_div",
+        "importance": 0.004902670697911171
+      },
+      {
+        "feature": "ratio_depressed",
+        "importance": 0.004836563472924604
+      },
+      {
+        "feature": "gold_q2",
+        "importance": 0.0048230098505226415
+      },
+      {
+        "feature": "gold_monday",
+        "importance": 0.004816487097506927
+      },
+      {
+        "feature": "mtf_htf_strong_down",
+        "importance": 0.004814339314226812
+      },
+      {
+        "feature": "cpi_diff",
+        "importance": 0.0046763267953149334
+      },
+      {
+        "feature": "micro_vpin",
+        "importance": 0.0045777458137337135
+      },
+      {
+        "feature": "stoch_d_21",
+        "importance": 0.004561140153312104
+      },
+      {
+        "feature": "macd",
+        "importance": 0.00453644230218142
+      },
+      {
+        "feature": "gold_dow_sin",
+        "importance": 0.0044866476222795715
+      },
+      {
+        "feature": "of_sell_imbalance",
+        "importance": 0.004415984491120906
+      },
+      {
+        "feature": "hammer",
+        "importance": 0.004374108054864045
+      },
+      {
+        "feature": "smc_bullish_ob_count",
+        "importance": 0.004352156757966741
+      },
+      {
+        "feature": "of_absorption_bullish",
+        "importance": 0.00434099492959894
+      },
+      {
+        "feature": "micro_amihud",
+        "importance": 0.004262290224431364
+      },
+      {
+        "feature": "retail_extreme_long",
+        "importance": 0.004147381733369704
+      },
+      {
+        "feature": "smc_liq_imbalance",
+        "importance": 0.004115113006224691
+      },
+      {
+        "feature": "rate_base",
+        "importance": 0.0039847441063731726
+      },
+      {
+        "feature": "atr_10_percentile",
+        "importance": 0.003828863546227801
+      },
+      {
+        "feature": "macd_hist",
+        "importance": 0.003722195142354945
+      },
+      {
+        "feature": "season_near_holiday",
+        "importance": 0.0036374532141765226
+      },
+      {
+        "feature": "gold_cot_positioning_shift",
+        "importance": 0.0035983996728568
+      },
+      {
+        "feature": "smc_liq_above",
+        "importance": 0.003570463690067749
+      },
+      {
+        "feature": "smc_bearish_fvg_count",
+        "importance": 0.003566233403625718
+      },
+      {
+        "feature": "gold_cot_long_base",
+        "importance": 0.0034753619185126094
+      },
+      {
+        "feature": "risk_position_multiplier",
+        "importance": 0.003005557251521962
+      },
+      {
+        "feature": "news_count_1h",
+        "importance": 0.002801720613443859
+      },
+      {
+        "feature": "doji",
+        "importance": 0.0027604801158505055
+      },
+      {
+        "feature": "mtf_bearish",
+        "importance": 0.002751413347610532
+      },
+      {
+        "feature": "of_cumulative_delta",
+        "importance": 0.0027266415117426224
+      },
+      {
+        "feature": "risk_overall_score",
+        "importance": 0.0026655318426342944
+      },
+      {
+        "feature": "is_pre_event",
+        "importance": 0.002589502241598707
+      },
+      {
+        "feature": "risk_var_99",
+        "importance": 0.0025757278729543476
+      },
+      {
+        "feature": "micro_flow_imbalance",
+        "importance": 0.0024452419003784254
+      },
+      {
+        "feature": "of_buy_imbalance",
+        "importance": 0.002371875980391902
+      },
+      {
+        "feature": "of_above_vah",
+        "importance": 0.002316673780331957
+      },
+      {
+        "feature": "upper_wick",
+        "importance": 0.002178852782960039
+      },
+      {
+        "feature": "gold_cot_short_base",
+        "importance": 0.0021785393161961597
+      },
+      {
+        "feature": "gold_cot_score",
+        "importance": 0.0021200401713781236
+      },
+      {
+        "feature": "atr_10",
+        "importance": 0.0020054046314794682
+      },
+      {
+        "feature": "season_eom_bearish",
+        "importance": 0.0019482206287364523
+      },
+      {
+        "feature": "rsi_14",
+        "importance": 0.0016808859750860883
+      },
+      {
+        "feature": "yield_spread",
+        "importance": 0.0016705559370469025
+      },
+      {
+        "feature": "mtf_htf_trend_value",
+        "importance": 0.0016194064449841505
+      },
+      {
+        "feature": "of_relative_volume",
+        "importance": 0.0015703572880867434
+      },
+      {
+        "feature": "gold_month_cos",
+        "importance": 0.0013844106997145111
+      },
+      {
+        "feature": "micro_liquidity",
+        "importance": 0.001325122135382495
+      },
+      {
+        "feature": "retail_percentile",
+        "importance": 0.0012534808856345947
+      },
+      {
+        "feature": "sma_9_dist",
+        "importance": 0.0011984495948167417
+      },
+      {
+        "feature": "keltner_position",
+        "importance": 0.0011383990127804555
+      },
+      {
+        "feature": "mtf_divergence",
+        "importance": 0.0009223038639978309
+      },
+      {
+        "feature": "is_post_event",
+        "importance": 0.0008791358669011373
+      },
+      {
+        "feature": "atr_14_percentile",
+        "importance": 0.0008183082391337582
+      },
+      {
+        "feature": "micro_spread_pct",
+        "importance": 0.0007009650563898351
+      },
+      {
+        "feature": "retail_contrarian_bearish",
+        "importance": 0.0006956938575610749
+      },
+      {
+        "feature": "ichi_signal_strength",
+        "importance": 0.0006527216027327754
+      },
+      {
+        "feature": "gold_seasonal_bullish",
+        "importance": 0.0005956583148891692
+      },
+      {
+        "feature": "unemp_diff",
+        "importance": 0.0005954887287134003
+      },
+      {
+        "feature": "outside_bar",
+        "importance": 0.000558072511414931
+      },
+      {
+        "feature": "gdp_diff",
+        "importance": 0.0005425939798435753
+      },
+      {
+        "feature": "smc_recent_sweep",
+        "importance": 0.0005277435207051706
+      },
+      {
+        "feature": "risk_vol_regime_low",
+        "importance": 0.00022943910839923198
+      },
+      {
+        "feature": "retail_sources_agreement",
+        "importance": 0.0001737647947528398
+      },
+      {
+        "feature": "smc_has_bos",
+        "importance": 8.525616431875882e-05
+      },
+      {
+        "feature": "gold_cot_base_extreme_short",
+        "importance": 3.2439340021728214e-05
+      },
+      {
+        "feature": "smc_structure",
+        "importance": 1.9588329961850448e-05
+      },
+      {
+        "feature": "micro_kyle_lambda",
+        "importance": 0.0
+      },
+      {
+        "feature": "micro_toxicity_alert",
+        "importance": 0.0
+      },
+      {
+        "feature": "micro_spread_tight",
+        "importance": 0.0
+      },
+      {
+        "feature": "ema_21_dist",
+        "importance": 0.0
+      },
+      {
+        "feature": "of_bullish_pressure",
+        "importance": 0.0
+      },
+      {
+        "feature": "micro_spread_bps",
+        "importance": 0.0
+      },
+      {
+        "feature": "sma_9_slope",
+        "importance": 0.0
+      },
+      {
+        "feature": "sma_21_dist",
+        "importance": 0.0
+      },
+      {
+        "feature": "returns_20",
+        "importance": 0.0
+      },
+      {
+        "feature": "returns_10",
+        "importance": 0.0
+      },
+      {
+        "feature": "log_returns",
+        "importance": 0.0
+      },
+      {
+        "feature": "close_position",
+        "importance": 0.0
+      },
+      {
+        "feature": "body_ratio",
+        "importance": 0.0
+      },
+      {
+        "feature": "lower_wick",
+        "importance": 0.0
+      },
+      {
+        "feature": "corr_risk_off",
+        "importance": 0.0
+      },
+      {
+        "feature": "corr_risk_on",
+        "importance": 0.0
+      },
+      {
+        "feature": "corr_risk_score",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_cot_quote_commercial_pct",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_cot_quote_extreme_short",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_cot_base_commercial_pct",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_cot_base_extreme_long",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_cot_base_net_pct",
+        "importance": 0.0
+      },
+      {
+        "feature": "ratio_elevated",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_cot_strength",
+        "importance": 0.0
+      },
+      {
+        "feature": "at_round_number",
+        "importance": 0.0
+      },
+      {
+        "feature": "vpt_slope",
+        "importance": 0.0
+      },
+      {
+        "feature": "consec_bearish",
+        "importance": 0.0
+      },
+      {
+        "feature": "shooting_star",
+        "importance": 0.0
+      },
+      {
+        "feature": "bearish_engulfing",
+        "importance": 0.0
+      },
+      {
+        "feature": "inside_bar",
+        "importance": 0.0
+      },
+      {
+        "feature": "season_is_month_end",
+        "importance": 0.0
+      },
+      {
+        "feature": "season_is_quarter_end",
+        "importance": 0.0
+      },
+      {
+        "feature": "season_session_quality",
+        "importance": 0.0
+      },
+      {
+        "feature": "season_is_year_end",
+        "importance": 0.0
+      },
+      {
+        "feature": "season_eom_bullish",
+        "importance": 0.0
+      },
+      {
+        "feature": "vix_level",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_hour_sin",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_weekend_risk",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_seasonal_bias",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_dow_cos",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_chinese_new_year",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_seasonal_bearish",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_diwali_season",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_q3",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_q4",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_month_sin",
+        "importance": 0.0
+      },
+      {
+        "feature": "micro_agg_selling",
+        "importance": 0.0
+      },
+      {
+        "feature": "ichi_future_kumo",
+        "importance": 0.0
+      },
+      {
+        "feature": "ichi_tk_cross",
+        "importance": 0.0
+      },
+      {
+        "feature": "ichi_price_vs_kumo",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_asia_session",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_ny_session",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_comex_active",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_low_liquidity",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_london_fix_am",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_london_fix_pm",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_prime_time",
+        "importance": 0.0
+      },
+      {
+        "feature": "gold_london_session",
+        "importance": 0.0
+      },
+      {
+        "feature": "micro_depth_imbalance",
+        "importance": 0.0
+      },
+      {
+        "feature": "micro_spread_wide",
+        "importance": 0.0
+      },
+      {
+        "feature": "returns_5",
+        "importance": 0.0
+      },
+      {
+        "feature": "returns_1",
+        "importance": 0.0
+      },
+      {
+        "feature": "rate_quote",
+        "importance": 0.0
+      },
+      {
+        "feature": "high_impact_count_24h",
+        "importance": 0.0
+      },
+      {
+        "feature": "news_sentiment_quote",
+        "importance": 0.0
+      },
+      {
+        "feature": "news_confidence",
+        "importance": 0.0
+      },
+      {
+        "feature": "news_impact_avg",
+        "importance": 0.0
+      },
+      {
+        "feature": "hours_to_high_impact_base",
+        "importance": 0.0
+      },
+      {
+        "feature": "hours_to_high_impact_quote",
+        "importance": 0.0
+      },
+      {
+        "feature": "hours_to_any_event_quote",
+        "importance": 0.0
+      },
+      {
+        "feature": "news_sentiment_base",
+        "importance": 0.0
+      },
+      {
+        "feature": "volume_ma_ratio",
+        "importance": 0.0
+      },
+      {
+        "feature": "bb_position_50",
+        "importance": 0.0
+      },
+      {
+        "feature": "corr_dollar_up",
+        "importance": 0.0
+      },
+      {
+        "feature": "corr_alignment",
+        "importance": 0.0
+      },
+      {
+        "feature": "corr_divergence",
+        "importance": 0.0
+      },
+      {
+        "feature": "corr_yield_up",
+        "importance": 0.0
+      },
+      {
+        "feature": "corr_yield_slope",
+        "importance": 0.0
+      },
+      {
+        "feature": "risk_max_dd",
+        "importance": 0.0
+      },
+      {
+        "feature": "risk_current_dd",
+        "importance": 0.0
+      },
+      {
+        "feature": "risk_cvar_99",
+        "importance": 0.0
+      },
+      {
+        "feature": "risk_cvar_95",
+        "importance": 0.0
+      },
+      {
+        "feature": "mtf_optimal_entry",
+        "importance": 0.0
+      },
+      {
+        "feature": "mtf_alignment_strength",
+        "importance": 0.0
+      },
+      {
+        "feature": "mtf_mtf_trend_value",
+        "importance": 0.0
+      },
+      {
+        "feature": "mtf_ltf_trend_value",
+        "importance": 0.0
+      },
+      {
+        "feature": "retail_sentiment_score",
+        "importance": 0.0
+      },
+      {
+        "feature": "mtf_bullish",
+        "importance": 0.0
+      },
+      {
+        "feature": "retail_short_pct",
+        "importance": 0.0
+      },
+      {
+        "feature": "retail_long_pct",
+        "importance": 0.0
+      },
+      {
+        "feature": "retail_change_24h",
+        "importance": 0.0
+      },
+      {
+        "feature": "retail_extreme_short",
+        "importance": 0.0
+      },
+      {
+        "feature": "retail_contrarian_strength",
+        "importance": 0.0
+      },
+      {
+        "feature": "retail_sources_count",
+        "importance": 0.0
+      },
+      {
+        "feature": "vix_normalized",
+        "importance": 0.0
+      },
+      {
+        "feature": "retail_contrarian_bullish",
+        "importance": 0.0
+      },
+      {
+        "feature": "retail_net_position",
+        "importance": 0.0
+      },
+      {
+        "feature": "bb_squeeze_20",
+        "importance": 0.0
+      },
+      {
+        "feature": "atr_21_percentile",
+        "importance": 0.0
+      },
+      {
+        "feature": "bb_position_20",
+        "importance": 0.0
+      },
+      {
+        "feature": "corr_bullish",
+        "importance": 0.0
+      },
+      {
+        "feature": "corr_confidence",
+        "importance": 0.0
+      },
+      {
+        "feature": "roc_10",
+        "importance": 0.0
+      },
+      {
+        "feature": "roc_20",
+        "importance": 0.0
+      },
+      {
+        "feature": "stoch_k_21",
+        "importance": 0.0
+      },
+      {
+        "feature": "roc_5",
+        "importance": 0.0
+      },
+      {
+        "feature": "stoch_d_14",
+        "importance": 0.0
+      },
+      {
+        "feature": "macd_cross_up",
+        "importance": 0.0
+      },
+      {
+        "feature": "risk_volatility",
+        "importance": 0.0
+      },
+      {
+        "feature": "risk_vol_regime_extreme",
+        "importance": 0.0
+      },
+      {
+        "feature": "smc_liq_below",
+        "importance": 0.0
+      },
+      {
+        "feature": "smc_nearest_fvg_dist",
+        "importance": 0.0
+      },
+      {
+        "feature": "smc_nearest_ob_dist",
+        "importance": 0.0
+      },
+      {
+        "feature": "smc_bullish_fvg_count",
+        "importance": 0.0
+      },
+      {
+        "feature": "smc_bearish_ob_count",
+        "importance": 0.0
+      },
+      {
+        "feature": "risk_kurtosis",
+        "importance": 0.0
+      },
+      {
+        "feature": "smc_bos_bullish",
+        "importance": 0.0
+      },
+      {
+        "feature": "smc_choch_bullish",
+        "importance": 0.0
+      },
+      {
+        "feature": "stoch_d_9",
+        "importance": 0.0
+      },
+      {
+        "feature": "stoch_k_9",
+        "importance": 0.0
+      },
+      {
+        "feature": "macd_cross_down",
+        "importance": 0.0
+      },
+      {
+        "feature": "smc_structure_aligned",
+        "importance": 0.0
+      },
+      {
+        "feature": "smc_total_confluence",
+        "importance": 0.0
+      },
+      {
+        "feature": "smc_in_premium",
+        "importance": 0.0
+      },
+      {
+        "feature": "smc_sweep_bullish",
+        "importance": 0.0
+      },
+      {
+        "feature": "smc_pd_level",
+        "importance": 0.0
+      },
+      {
+        "feature": "golden_cross",
+        "importance": 0.0
+      },
+      {
+        "feature": "of_in_value_area",
+        "importance": 0.0
+      },
+      {
+        "feature": "sma_50_dist",
+        "importance": 0.0
+      },
+      {
+        "feature": "sma_100_slope",
+        "importance": 0.0
+      },
+      {
+        "feature": "of_price_vs_poc",
+        "importance": 0.0
+      },
+      {
+        "feature": "smc_in_discount",
+        "importance": 0.0
+      },
+      {
+        "feature": "of_below_val",
+        "importance": 0.0
+      },
+      {
+        "feature": "of_delta_divergence",
+        "importance": 0.0
+      },
+      {
+        "feature": "of_volume_decreasing",
+        "importance": 0.0
+      },
+      {
+        "feature": "of_volume_climax",
+        "importance": 0.0
+      },
+      {
+        "feature": "of_delta_bearish",
+        "importance": 0.0
+      },
+      {
+        "feature": "of_delta_bullish",
+        "importance": 0.0
+      },
+      {
+        "feature": "of_absorption_bearish",
+        "importance": 0.0
+      },
+      {
+        "feature": "of_absorption",
+        "importance": 0.0
+      },
+      {
+        "feature": "micro_mm_long",
+        "importance": 0.0
+      },
+      {
+        "feature": "micro_mm_short",
+        "importance": 0.0
+      }
+    ]
+  },
+  "ensemble_weights": [
+    0.2504393673110721,
+    0.2548792896124318,
+    0.24142077513643512,
+    0.253260567940061
+  ],
+  "regime_accuracy": 0.8286096853380942,
+  "saved_at": "2026-02-22T18:02:18.208845"
+}

@@ -95,7 +95,7 @@ class ForexWalkForwardPredictor:
         self.selected_features = self.metadata['selected_features']
         self.ensemble_weights = np.array(self.metadata['ensemble_weights'])
         self.confidence_threshold = self.metadata.get('confidence_threshold', 0.56)
-        self.meta_threshold = 0.50  # Lowered from 0.60 — was blocking too many signals
+        self.meta_threshold = 0.40  # Lowered from 0.60→0.50→0.40 — was blocking 75% of signals
 
         # 4 base models
         for name in MODEL_NAMES:
@@ -202,7 +202,7 @@ class ForexWalkForwardPredictor:
                 X_scaled, [[confidence]], model_proba_cols, agreement.reshape(1, -1)
             ])
             meta_proba = self.meta_model.predict_proba(meta_X)[0, 1]
-            high_conf = confidence >= 0.57  # Lowered from 0.60 — allow more signals
+            high_conf = confidence >= 0.56  # Lowered from 0.60→0.57→0.56 — bypass meta if at threshold
             if meta_proba < self.meta_threshold and not high_conf:
                 meta_reject = True
                 direction = "HOLD"

@@ -1,0 +1,12 @@
+{
+  "total_return_pct": 103.1151767857152,
+  "sharpe_ratio": 0.9003605506135348,
+  "sortino_ratio": 0.7875953115388804,
+  "max_drawdown": 9.537873639226579,
+  "win_rate": 60.122699386503065,
+  "profit_factor": 1.977560885117674,
+  "total_trades": 163,
+  "expectancy": 63.26084465381315,
+  "confidence_threshold": 0.55,
+  "backtest_date": "2026-02-22T18:56:58.177797"
+}

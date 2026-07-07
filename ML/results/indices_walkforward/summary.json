@@ -1,0 +1,18 @@
+{
+  "total_trades": 300,
+  "win_rate": 53.333333333333336,
+  "total_return_pct": 175.49432600342539,
+  "annualized_return": 19.304734050948944,
+  "sharpe_ratio": 1.2616553423191141,
+  "sortino_ratio": 1.5432158918718948,
+  "max_drawdown": 16.698547652509696,
+  "profit_factor": 1.6260287675776905,
+  "calmar_ratio": 1.1560726389308207,
+  "expectancy": 58.4981086678082,
+  "total_commission": 32.00000000000004,
+  "total_slippage": 18.132779602382204,
+  "n_folds": 11,
+  "years": 5.7412731006160165,
+  "final_capital": 27549.432600342538,
+  "run_date": "2026-02-25T19:22:14.114036"
+}

@@ -78,12 +78,12 @@ class BinanceBridge:
         # Timing
         trading_config = self.config.get('trading', {})
         self.update_interval = trading_config.get('update_interval', 60)
-        self.prediction_interval = trading_config.get('prediction_interval', 900)  # 15 min
+        self.prediction_interval = trading_config.get('prediction_interval', 300)  # 5 min
         self.last_prediction_time = 0
 
         # Trade cooldown: prevent rapid-fire trades on same symbol
         self._last_trade_time = {}  # symbol -> timestamp
-        self._trade_cooldown = 3600  # 1 hour between trades on same symbol
+        self._trade_cooldown = 900  # 15 min between trades on same symbol (was 3600)
 
         # Symboles a surveiller
         self.symbols = [s['symbol'] for s in self.config.get('symbols', [])]

@@ -1,0 +1,14 @@
+{
+  "direction_accuracy": 0.5334526054510581,
+  "direction_precision": 0.535442201902505,
+  "confidence_correlation": 0.005739509602325072,
+  "trade_quality_accuracy": 0.6374611156778364,
+  "breakeven_winrate": 0.5555555555555556,
+  "expected_return_per_trade": -0.03978531018809539,
+  "is_profitable": false,
+  "train_samples": 248170,
+  "test_samples": 62043,
+  "features_count": 75,
+  "timestamp": "2026-02-14T04:56:21.441813",
+  "expiration_bars": 1
+}

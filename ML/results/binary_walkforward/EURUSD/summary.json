@@ -1,0 +1,15 @@
+{
+  "symbol": "EURUSD",
+  "total_trades": 3491,
+  "win_rate": 74.41993698080779,
+  "total_return_pct": 1187787750130.5222,
+  "sharpe_ratio": 12.644213280759761,
+  "sortino_ratio": 25.06337195310333,
+  "max_drawdown": 23.208734180960306,
+  "expected_return_per_trade": 0.3395588656545402,
+  "final_capital": 118778775023052.22,
+  "payout_rate": 0.8,
+  "breakeven_wr": 55.55555555555556,
+  "n_folds": 5,
+  "profitable_folds": 5
+}

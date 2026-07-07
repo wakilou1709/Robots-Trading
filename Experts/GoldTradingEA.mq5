@@ -57,7 +57,7 @@ input bool     InpEnableML = true;             // Activer IA/ML
 input string   InpMLServerHost = "127.0.0.1";  // Serveur ML (IP)
 input int      InpMLServerPort = 5557;         // Serveur ML (Port Gold)
 input double   InpMinConfidence = 0.55;        // Confiance minimum [serveur filtre a 0.58]
-input int      InpMinQualityScore = 55;        // Score qualite minimum [WF optimal: 55]
+input int      InpMinQualityScore = 50;        // Score qualite minimum [WF: min=50 a conf 0.55]
 input bool     InpRespectNoTrade = true;       // Respecter signal NoTrade
 
 //+------------------------------------------------------------------+

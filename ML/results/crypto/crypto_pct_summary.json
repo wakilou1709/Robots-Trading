@@ -1,0 +1,10 @@
+{
+  "avg_return_pct": 0.364124531897095,
+  "total_aggregate_return": 8.738988765530287,
+  "avg_win_rate": 41.250746419424964,
+  "avg_sharpe": -0.023285051506832067,
+  "symbols_tested": 24,
+  "profitable_symbols": 11,
+  "total_trades": 1165,
+  "timestamp": "2026-02-13T08:49:13.130343"
+}

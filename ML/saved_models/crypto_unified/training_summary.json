@@ -1,0 +1,20 @@
+{
+  "model_type": "crypto",
+  "symbols": [
+    "BTCUSDT",
+    "ETHUSDT"
+  ],
+  "trained_at": "2026-02-12T03:04:45.879351",
+  "results": {
+    "BTCUSDT": {
+      "best_accuracy": 0.5261194029850746,
+      "optimal_threshold": 0.5,
+      "kelly_fraction": 0.1050995024875622
+    },
+    "ETHUSDT": {
+      "best_accuracy": 0.5338691159586683,
+      "optimal_threshold": 0.5,
+      "kelly_fraction": 0.11155759663222356
+    }
+  }
+}

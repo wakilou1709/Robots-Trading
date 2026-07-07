@@ -1,0 +1,15 @@
+{
+  "symbol": "USDJPY",
+  "total_trades": 3320,
+  "win_rate": 72.98192771084338,
+  "total_return_pct": 68115234059.32075,
+  "sharpe_ratio": 11.46612300719674,
+  "sortino_ratio": 21.302578590448206,
+  "max_drawdown": 33.91027821556256,
+  "expected_return_per_trade": 0.31367469879518073,
+  "final_capital": 6811523415932.074,
+  "payout_rate": 0.8,
+  "breakeven_wr": 55.55555555555556,
+  "n_folds": 5,
+  "profitable_folds": 5
+}
