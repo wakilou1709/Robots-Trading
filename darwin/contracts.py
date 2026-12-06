@@ -149,39 +149,63 @@ class GeneSpec:
     """
     Definit un parametre heritable : son domaine, et comment il mute.
 
-    `maps_to` est le champ de ML.backtesting.strategy.StrategyConfig que ce
-    gene pilote -- le genome ne double pas ta config existante, il la decrit.
+    `maps_to` est le champ de ML.backtesting.backtest_engine.BacktestConfig
+    que ce gene pilote. On vise BacktestConfig et non StrategyConfig parce
+    que c'est BacktestConfig que l'arene execute reellement -- un gene qui
+    ne pilote rien est un gene mort : il mute sans effet et fausse la
+    mesure de diversite.
     """
     name: str
     low: float
     high: float
     is_int: bool = False
+    is_flag: bool = False          # gene binaire : actif / inactif
     maps_to: str = ""
     sigma: float = 0.15            # amplitude de mutation, en fraction du domaine
 
     def clamp(self, value: float) -> float:
         v = max(self.low, min(self.high, value))
+        if self.is_flag:
+            return 1 if round(v) >= 1 else 0
         return int(round(v)) if self.is_int else round(v, 6)
 
     def sample(self, rng: random.Random) -> float:
+        if self.is_flag:
+            return rng.randint(0, 1)
         return self.clamp(rng.uniform(self.low, self.high))
 
     def mutate(self, value: float, rng: random.Random) -> float:
+        if self.is_flag:
+            return 0 if value else 1          # un interrupteur bascule
         span = self.high - self.low
         return self.clamp(value + rng.gauss(0.0, self.sigma * span))
 
 
-#: L'espace de recherche. Chaque gene pilote un champ reel de StrategyConfig.
+#: L'espace de recherche. Chaque gene pilote un champ que le moteur lit
+#: vraiment -- verifie contre backtest_engine.py, pas contre la dataclass.
+#: `max_positions` en est volontairement absent : il est declare dans
+#: BacktestConfig mais jamais lu (le moteur est mono-position).
 GENE_SPECS: Tuple[GeneSpec, ...] = (
-    GeneSpec("min_confidence", 0.50, 0.85, maps_to="min_confidence"),
-    GeneSpec("min_quality_score", 30, 80, is_int=True, maps_to="min_quality_score"),
-    GeneSpec("max_regime_volatility", 0.3, 1.0, maps_to="max_regime_volatility"),
+    # Risque
     GeneSpec("risk_per_trade", 0.002, 0.030, maps_to="risk_per_trade", sigma=0.20),
-    GeneSpec("max_positions", 1, 4, is_int=True, maps_to="max_positions"),
-    GeneSpec("max_daily_loss", 0.02, 0.10, maps_to="max_daily_loss"),
-    GeneSpec("max_drawdown_pause", 0.05, 0.25, maps_to="max_drawdown_pause"),
-    GeneSpec("trailing_stop_activation", 0.5, 3.0, maps_to="trailing_stop_activation"),
-    GeneSpec("breakeven_activation", 0.3, 2.0, maps_to="breakeven_activation"),
+    GeneSpec("max_daily_loss", 0.02, 0.12, maps_to="max_daily_loss"),
+    # Filtre d'entree
+    GeneSpec("min_quality_score", 20, 85, is_int=True, maps_to="min_quality_score"),
+    # Sorties : les leviers les plus determinants
+    GeneSpec("default_sl_atr", 0.8, 4.0, maps_to="default_sl_atr"),
+    GeneSpec("default_tp_atr", 1.0, 6.0, maps_to="default_tp_atr"),
+    GeneSpec("max_holding_bars", 20, 300, is_int=True, maps_to="max_holding_bars"),
+    # Trailing stop
+    GeneSpec("trailing_stop_enabled", 0, 1, is_flag=True, maps_to="trailing_stop_enabled"),
+    GeneSpec("trailing_activation_atr", 0.5, 3.0, maps_to="trailing_activation_atr"),
+    GeneSpec("trailing_distance_atr", 0.5, 3.0, maps_to="trailing_distance_atr"),
+    # Prise de profit partielle
+    GeneSpec("partial_tp_enabled", 0, 1, is_flag=True, maps_to="partial_tp_enabled"),
+    GeneSpec("partial_tp_atr", 0.5, 3.0, maps_to="partial_tp_atr"),
+    GeneSpec("partial_tp_fraction", 0.2, 0.8, maps_to="partial_tp_fraction"),
+    # Dimensionnement par la confiance
+    GeneSpec("confidence_sizing_enabled", 0, 1, is_flag=True, maps_to="confidence_sizing_enabled"),
+    GeneSpec("kelly_fraction", 0.1, 1.0, maps_to="kelly_fraction"),
 )
 
 GENE_BY_NAME: Dict[str, GeneSpec] = {g.name: g for g in GENE_SPECS}
@@ -196,6 +220,7 @@ class Genome:
     origin: str = "seed"           # seed | mutation | crossover
     genome_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     born_at: float = field(default_factory=time.time)
+    label_hint: str = ""           # ex. "temoin" -- purement descriptif
 
     # -- naissance ---------------------------------------------------------
 
@@ -209,21 +234,31 @@ class Genome:
 
     @classmethod
     def from_config_defaults(cls) -> "Genome":
-        """Le genome correspondant aux reglages actuels du depot : le temoin."""
+        """
+        Le genome qui reproduit les reglages actuels de BacktestConfig :
+        le temoin. Toute strategie issue de l'evolution doit le battre
+        pour meriter son capital, sinon l'evolution n'a rien apporte.
+        """
         return cls(
             genes={
-                "min_confidence": 0.55,
-                "min_quality_score": 50,
-                "max_regime_volatility": 0.8,
                 "risk_per_trade": 0.02,
-                "max_positions": 2,
                 "max_daily_loss": 0.05,
-                "max_drawdown_pause": 0.10,
-                "trailing_stop_activation": 1.5,
-                "breakeven_activation": 1.0,
+                "min_quality_score": 50,
+                "default_sl_atr": 2.0,
+                "default_tp_atr": 3.0,
+                "max_holding_bars": 100,
+                "trailing_stop_enabled": 0,
+                "trailing_activation_atr": 1.0,
+                "trailing_distance_atr": 1.0,
+                "partial_tp_enabled": 0,
+                "partial_tp_atr": 1.0,
+                "partial_tp_fraction": 0.5,
+                "confidence_sizing_enabled": 0,
+                "kelly_fraction": 0.5,
             },
             generation=0,
             origin="seed",
+            label_hint="temoin",
         )
 
     # -- reproduction ------------------------------------------------------
@@ -258,13 +293,23 @@ class Genome:
 
     # -- expression --------------------------------------------------------
 
-    def to_strategy_kwargs(self) -> Dict[str, Any]:
-        """Traduit le genome en kwargs pour StrategyConfig."""
+    def to_backtest_kwargs(self) -> Dict[str, Any]:
+        """
+        Traduit le genome en kwargs pour BacktestConfig -- c'est la seule
+        facon dont un genome agit sur le monde. Les genes binaires
+        redeviennent des booleens.
+        """
         out: Dict[str, Any] = {}
         for name, value in self.genes.items():
             spec = GENE_BY_NAME.get(name)
-            if spec and spec.maps_to:
-                out[spec.maps_to] = int(value) if spec.is_int else float(value)
+            if not (spec and spec.maps_to):
+                continue
+            if spec.is_flag:
+                out[spec.maps_to] = bool(value)
+            elif spec.is_int:
+                out[spec.maps_to] = int(value)
+            else:
+                out[spec.maps_to] = float(value)
         return out
 
     def distance(self, other: "Genome") -> float:

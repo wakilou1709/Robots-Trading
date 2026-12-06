@@ -15,10 +15,15 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(_ROOT))
+sys.path.insert(0, str(_ROOT / "ML"))
+
+from backtesting.backtest_engine import BacktestConfig  # noqa: E402
 
 from darwin.contracts import (  # noqa: E402
     GENE_BY_NAME,
+    GENE_SPECS,
     Allocation,
     AllocationSlice,
     Evaluation,
@@ -38,11 +43,28 @@ class TestGenome(unittest.TestCase):
         self.rng = random.Random(42)
 
     def test_defaults_match_repo_settings(self):
-        """Le genome temoin reflete les reglages actuels de StrategyConfig."""
+        """Le genome temoin reproduit les reglages actuels de BacktestConfig."""
         g = Genome.from_config_defaults()
-        self.assertEqual(g.genes["min_confidence"], 0.55)
         self.assertEqual(g.genes["risk_per_trade"], 0.02)
+        self.assertEqual(g.genes["default_sl_atr"], 2.0)
+        self.assertEqual(g.genes["default_tp_atr"], 3.0)
         self.assertEqual(g.origin, "seed")
+        self.assertEqual(g.label_hint, "temoin")
+
+    def test_control_genome_matches_live_backtest_defaults(self):
+        """
+        Le temoin doit coller aux defauts reels de BacktestConfig. Si
+        quelqu'un change un defaut dans le moteur, ce test le signale --
+        sinon l'evolution se comparerait a un temoin fantome.
+        """
+        control = Genome.from_config_defaults().to_backtest_kwargs()
+        actual = BacktestConfig()
+        for field_name, value in control.items():
+            with self.subTest(field=field_name):
+                self.assertEqual(
+                    getattr(actual, field_name), value,
+                    f"BacktestConfig.{field_name} a change : le temoin doit suivre",
+                )
 
     def test_mutation_records_lineage(self):
         parent = Genome.from_config_defaults()
@@ -73,8 +95,46 @@ class TestGenome(unittest.TestCase):
         g = Genome.random(self.rng)
         for _ in range(50):
             g = g.mutate(self.rng, rate=1.0)
-        self.assertIsInstance(g.genes["max_positions"], int)
+        self.assertIsInstance(g.genes["max_holding_bars"], int)
         self.assertIsInstance(g.genes["min_quality_score"], int)
+
+    def test_flag_genes_stay_binary(self):
+        g = Genome.random(self.rng)
+        flags = [s.name for s in GENE_SPECS if s.is_flag]
+        self.assertTrue(flags, "l'espace de recherche doit contenir des interrupteurs")
+        for _ in range(50):
+            g = g.mutate(self.rng, rate=1.0)
+            for name in flags:
+                self.assertIn(g.genes[name], (0, 1), f"{name} n'est plus binaire")
+
+    def test_no_dead_genes(self):
+        """
+        Chaque gene doit piloter un champ que BacktestConfig possede
+        vraiment. Un gene qui ne pilote rien mute sans effet et fausse la
+        mesure de diversite -- c'est ainsi que max_positions avait ete
+        ecarte de l'espace de recherche.
+        """
+        real_fields = set(BacktestConfig.__dataclass_fields__)
+        for spec in GENE_SPECS:
+            with self.subTest(gene=spec.name):
+                self.assertTrue(spec.maps_to, f"{spec.name} ne pilote rien")
+                self.assertIn(spec.maps_to, real_fields,
+                              f"BacktestConfig n'a pas de champ {spec.maps_to}")
+
+    def test_every_gene_actually_changes_the_engine(self):
+        """
+        Plus strict que le test precedent : le champ doit etre LU par le
+        moteur, pas seulement declare. Un champ declare mais jamais lu est
+        exactement le piege de max_positions.
+        """
+        engine_source = (Path(__file__).resolve().parents[2]
+                         / "ML" / "backtesting" / "backtest_engine.py").read_text()
+        for spec in GENE_SPECS:
+            with self.subTest(gene=spec.name):
+                self.assertIn(
+                    f"config.{spec.maps_to}", engine_source,
+                    f"backtest_engine.py ne lit jamais config.{spec.maps_to} : gene mort",
+                )
 
     def test_distance_is_zero_to_self_and_positive_to_others(self):
         a, b = Genome.from_config_defaults(), Genome.random(self.rng)
@@ -82,11 +142,14 @@ class TestGenome(unittest.TestCase):
         self.assertGreater(a.distance(b), 0.0)
         self.assertLessEqual(a.distance(b), 1.0)
 
-    def test_expression_maps_onto_strategy_config_fields(self):
-        kwargs = Genome.from_config_defaults().to_strategy_kwargs()
-        self.assertEqual(kwargs["min_confidence"], 0.55)
-        self.assertEqual(kwargs["max_positions"], 2)
-        self.assertIsInstance(kwargs["max_positions"], int)
+    def test_expression_produces_usable_backtest_kwargs(self):
+        kwargs = Genome.from_config_defaults().to_backtest_kwargs()
+        self.assertEqual(kwargs["default_sl_atr"], 2.0)
+        self.assertIsInstance(kwargs["max_holding_bars"], int)
+        self.assertIsInstance(kwargs["trailing_stop_enabled"], bool)
+        # Le moteur doit accepter ces kwargs tels quels.
+        config = BacktestConfig(**kwargs)
+        self.assertEqual(config.default_sl_atr, 2.0)
 
 
 class TestWorldComparability(unittest.TestCase):
