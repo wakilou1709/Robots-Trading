@@ -98,6 +98,19 @@ class TestGenome(unittest.TestCase):
         self.assertIsInstance(g.genes["max_holding_bars"], int)
         self.assertIsInstance(g.genes["min_quality_score"], int)
 
+    def test_clamp_never_produces_a_non_finite_gene(self):
+        """
+        Premiere ligne de defense contre un gene NaN. Un stop-loss a NaN
+        ne se declenche jamais -- la strategie traderait sans protection
+        en rapportant une fitness d'apparence normale. L'arene refuse
+        aussi ces genomes, mais ils ne doivent jamais naitre.
+        """
+        for spec in GENE_SPECS:
+            with self.subTest(gene=spec.name):
+                for bad in (float("nan"), float("inf"), float("-inf")):
+                    self.assertTrue(math.isfinite(spec.clamp(bad)),
+                                    f"{spec.name}.clamp({bad}) laisse passer un non-fini")
+
     def test_flag_genes_stay_binary(self):
         g = Genome.random(self.rng)
         flags = [s.name for s in GENE_SPECS if s.is_flag]
