@@ -49,6 +49,50 @@ logger = logging.getLogger(__name__)
 DATA_ROOT = _ROOT / "ML" / "data" / "training"
 
 
+def rolling_worlds(base: WorldSpec, count: int,
+                   overlap: float = 0.0) -> List[WorldSpec]:
+    """
+    Decoupe la periode d'un WorldSpec en `count` mondes successifs.
+
+    Pourquoi c'est indispensable : l'arene est deterministe. Rejuger le
+    meme genome dans le meme monde rend exactement le meme resultat, si
+    bien qu'exiger « trois evaluations credibles consecutives » avant de
+    promouvoir ne protege de rien -- c'est trois fois la meme evaluation.
+
+    En donnant une periode differente a chaque generation, la serie
+    devient une vraie preuve : la strategie a tenu sur plusieurs marches
+    distincts. Le temoin court dans chacun de ces mondes, donc la
+    comparaison « l'evolution bat-elle les reglages actuels » reste
+    toujours interne a un monde.
+
+    `overlap` (0..0.9) fait se chevaucher les fenetres quand la periode
+    est trop courte pour etre decoupee nettement.
+    """
+    if count < 1:
+        raise ValueError("il faut au moins un monde")
+    if not 0.0 <= overlap < 1.0:
+        raise ValueError("overlap doit etre dans [0, 1)")
+
+    start = pd.Timestamp(base.start)
+    end = pd.Timestamp(base.end)
+    if end <= start:
+        raise ValueError(f"periode vide : {base.start} -> {base.end}")
+
+    span = (end - start) / (count - overlap * (count - 1)) if count > 1 else (end - start)
+    step = span * (1.0 - overlap)
+
+    worlds: List[WorldSpec] = []
+    for i in range(count):
+        window_start = start + step * i
+        window_end = min(window_start + span, end)
+        worlds.append(replace(
+            base,
+            start=window_start.strftime("%Y-%m-%d"),
+            end=window_end.strftime("%Y-%m-%d"),
+        ))
+    return worlds
+
+
 def _finite(value: float, cap: float = 1e9, default: float = 0.0) -> float:
     """
     Ramene une mesure du moteur a un nombre exploitable.

@@ -399,12 +399,37 @@ class Evaluation:
         bounded = math.tanh(calmar / 3.0)          # ecrase les valeurs aberrantes
         return round(bounded * self.evidence_factor, 6)
 
+    #: Drawdown au-dela duquel le resultat ne merite plus d'etre discute.
+    RUINOUS_DRAWDOWN: float = 0.35
+
+    #: En dessous, l'echantillon est trop maigre pour conclure quoi que ce soit.
+    MIN_TRADES_TO_CONCLUDE: int = 30
+
     @property
     def is_credible(self) -> bool:
         """Assez de preuves et pas de perte catastrophique."""
         return (not self.error
-                and self.trade_count >= 30
-                and self.max_drawdown < 0.35)
+                and self.trade_count >= self.MIN_TRADES_TO_CONCLUDE
+                and self.max_drawdown < self.RUINOUS_DRAWDOWN)
+
+    @property
+    def credibility_note(self) -> str:
+        """
+        Pourquoi ce resultat est, ou n'est pas, exploitable -- en clair.
+
+        Sans cela le journal affichait « preuves insuffisantes » devant
+        une strategie a 3 635 trades : elle n'avait pas trop peu de
+        preuves, elle avait ruine le compte. Deux causes opposees sous
+        un seul libelle, et on diagnostique a cote.
+        """
+        if self.error:
+            return f"evaluation en echec : {self.error}"
+        if self.trade_count < self.MIN_TRADES_TO_CONCLUDE:
+            return (f"{self.trade_count} trades seulement, il en faut "
+                    f"{self.MIN_TRADES_TO_CONCLUDE} pour conclure")
+        if self.max_drawdown >= self.RUINOUS_DRAWDOWN:
+            return f"drawdown de {self.max_drawdown:.1%}, le compte ne survit pas"
+        return "resultat exploitable"
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)

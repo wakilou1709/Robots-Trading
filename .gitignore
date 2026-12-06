@@ -56,3 +56,6 @@ nul
 
 # Data files (optional - uncomment if data is too large)
 # ML/data/**/*.csv
+
+# Etat runtime de darwin (journal, populations) -- pas du code
+darwin_state/
