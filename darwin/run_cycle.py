@@ -34,9 +34,11 @@ from darwin.arena import (  # noqa: E402
     rolling_worlds,
 )
 from darwin.brain import Brain, RiskPolicy  # noqa: E402
-from darwin.contracts import Evaluation, LifecycleStage, WorldSpec  # noqa: E402
+from darwin.contracts import EventType, Evaluation, LifecycleStage, WorldSpec  # noqa: E402
 from darwin.factory import EvolutionSettings, Factory  # noqa: E402
+from darwin.context import ContextAnalyst, apply_to_reading  # noqa: E402
 from darwin.journal import Journal  # noqa: E402
+from darwin.narrator import Narrator  # noqa: E402
 from darwin.publisher import DEFAULT_URL, BrainUnavailable, publish  # noqa: E402
 from darwin.regime import read_regime  # noqa: E402
 
@@ -61,7 +63,9 @@ def run(symbol: str = "EURUSD",
         seed: int = 42,
         oracle: bool = False,
         journal_path: Path | None = None,
-        publish_to: str | None = None) -> Journal:
+        publish_to: str | None = None,
+        context_text: str | None = None,
+        narrate: bool = False) -> Journal:
     """Fait tourner la boucle et retourne le journal du cycle."""
 
     logging.getLogger("backtesting.backtest_engine").setLevel(logging.ERROR)
@@ -161,6 +165,19 @@ def run(symbol: str = "EURUSD",
     _hr("3. LE CERVEAU  —  regime et allocation")
 
     reading = read_regime(arena._df, timeframe)   # dernier monde = marche le plus recent
+
+    # Le contexte exterieur ne peut que REDUIRE l'exposition, jamais
+    # l'augmenter : un modele qui lit des textes ecrits par des tiers
+    # est manipulable, et le pire cas doit rester « on a trade moins ».
+    if context_text:
+        assessment = ContextAnalyst().assess(context_text, reading)
+        print(f"  contexte : {assessment.summary_fr()}")
+        if assessment.changes_anything:
+            reading = apply_to_reading(reading, assessment)
+        journal.record(EventType.REGIME_DETECTED,
+                       f"Contexte exterieur evalue. {assessment.summary_fr()}",
+                       assessment=assessment.to_dict())
+
     journal.regime_detected(reading, symbol)
     print(f"  regime  : {BOLD}{reading.regime.label_fr}{RESET} "
           f"(confiance {reading.confidence:.0%})")
@@ -217,6 +234,18 @@ def run(symbol: str = "EURUSD",
     print(f"\n{journal.story(journal.cycle_id, limit=8)}")
 
     journal.cycle_finished()
+
+    if narrate:
+        _hr("6. LE NARRATEUR  —  le cycle raconte")
+        told = Narrator().narrate(journal, journal.cycle_id)
+        print(f"\n{told.text}\n")
+        if told.degraded:
+            print(f"  {YELLOW}[journal brut — narration indisponible : "
+                  f"{told.reason}]{RESET}")
+        else:
+            print(f"  {DIM}[{told.model} — {told.input_tokens} jetons en entree, "
+                  f"{told.output_tokens} en sortie]{RESET}")
+
     return journal
 
 
@@ -235,6 +264,11 @@ def main(argv: List[str] | None = None) -> int:
                         help="signaux qui voient le futur : plafond theorique, "
                              "resultats irrealisables")
     parser.add_argument("--journal", type=Path, default=None)
+    parser.add_argument("--context", type=Path, default=None, metavar="FICHIER",
+                        help="fichier texte (calendrier macro, nouvelles) evalue "
+                             "pour reduire l'exposition si besoin")
+    parser.add_argument("--narrate", action="store_true",
+                        help="fait raconter le cycle en francais par un modele")
     parser.add_argument("--publish", nargs="?", const=DEFAULT_URL, default=None,
                         metavar="URL",
                         help=f"publie le cycle vers le cerveau Spring Boot "
@@ -247,7 +281,10 @@ def main(argv: List[str] | None = None) -> int:
         run(symbol=args.symbol, timeframe=args.timeframe, start=args.start,
             end=args.end, generations=args.generations, population=args.population,
             capital=args.capital, seed=args.seed, oracle=args.oracle,
-            journal_path=args.journal, publish_to=args.publish)
+            journal_path=args.journal, publish_to=args.publish,
+            context_text=(args.context.read_text(encoding="utf-8")
+                          if args.context else None),
+            narrate=args.narrate)
     except FileNotFoundError as exc:
         print(f"{RED}{exc}{RESET}", file=sys.stderr)
         return 1
