@@ -63,6 +63,7 @@ class RejectionReason(str, Enum):
     KILL_SWITCH = "arret_d_urgence"
     BROKER_ERROR = "erreur_courtier"
     NO_PRICE = "prix_indisponible"
+    PILOT_REJECTED = "rejete_par_le_pilote"
 
 
 @dataclass
@@ -375,11 +376,16 @@ class ExecutionEngine:
 
     def __init__(self, broker: Broker,
                  guards: Optional[ExecutionGuards] = None,
-                 journal=None):
+                 journal=None, pilot=None):
         self.broker = broker
         self.guards = guards or ExecutionGuards()
         self.journal = journal
+        # Le pilote est le dernier regard avant execution. Optionnel :
+        # son absence ne doit pas bloquer un systeme dont les garde-fous
+        # arithmetiques tiennent deja.
+        self.pilot = pilot
         self.reconciler = Reconciler(self.guards)
+        self.last_review = None
 
     def _reject(self, intent: OrderIntent, reason: RejectionReason,
                 detail: str = "") -> ExecutionResult:
@@ -421,6 +427,28 @@ class ExecutionEngine:
             return []
 
         results: List[ExecutionResult] = []
+
+        # Revision par le pilote : il peut reduire ou rejeter, jamais
+        # agrandir ni ajouter. La contrainte est appliquee en Python
+        # dans apply_review, pas demandee dans l'invite.
+        if self.pilot is not None:
+            from darwin.pilot import apply_review
+            story = self.journal.story(limit=15) if self.journal else ""
+            review = self.pilot.review(intents, account, allocation,
+                                       allocation.regime, story)
+            self.last_review = review
+            self._record(review.summary_fr(len(intents)),
+                         review=review.to_dict())
+
+            kept, dropped = apply_review(intents, review)
+            for intent, why in dropped:
+                results.append(self._reject(
+                    intent, RejectionReason.PILOT_REJECTED, why))
+            intents = kept
+            if not intents:
+                self._record("Le pilote a ecarte tous les ordres du lot.")
+                return results
+
         sent = 0
         exposure = account.total_exposure
 
