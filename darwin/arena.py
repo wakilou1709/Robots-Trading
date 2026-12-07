@@ -123,6 +123,14 @@ def _fraction(percent_value: float) -> float:
 #: (open/high/low/close, ema, bandes de Bollinger en niveau) derivent
 #: avec les annees : un modele entraine sur l'EURUSD a 1.05 ne sait rien
 #: faire de l'EURUSD a 1.20. Un ecart relatif, lui, reste comparable.
+#: Plancher absolu d'entrainement. En dessous, un modele n'apprend
+#: rien d'exploitable et vaut mieux ne pas exister qu'exister faux.
+ABSOLUTE_MIN_TRAIN_BARS = 250
+
+#: En dessous, les scores d'un monde sont trop bruites pour departager
+#: des genomes, meme si techniquement calculables.
+MIN_TRADEABLE_SIGNALS = 100
+
 STATIONARY_FEATURES: Tuple[str, ...] = (
     "returns", "log_returns", "range", "body", "upper_wick", "lower_wick",
     "atr_pct", "adx", "bb_width", "vol_ratio", "momentum", "swing_range",
@@ -234,12 +242,31 @@ class WalkForwardSignals(SignalSource):
         # plages, puis 0 pour le debut de serie ou rien ne precede.
         return df[usable].ffill(limit=5).fillna(0.0)
 
+    def _effective_min_train(self, bars: int) -> int:
+        """
+        Adapte l'exigence d'entrainement a ce que la fenetre contient.
+
+        Un minimum fixe de 1500 barres n'a pas le meme sens sur 31 000
+        barres H1 et sur 2 400 barres H4 : dans le second cas, AUCUNE
+        tranche ne s'entrainait, la source ne produisait aucun signal,
+        et toute la population obtenait une fitness nulle. Le systeme
+        annoncait alors « l'evolution n'a rien apporte » au lieu de
+        « je n'ai produit aucun signal » -- un echec silencieux
+        deguise en resultat.
+        """
+        affordable = bars // (self.n_folds + 1)
+        return max(ABSOLUTE_MIN_TRAIN_BARS, min(self.min_train_bars, affordable))
+
     def build(self, df: pd.DataFrame) -> pd.DataFrame:
         from sklearn.ensemble import RandomForestClassifier
         from sklearn.preprocessing import StandardScaler
 
         X = self._features(df)
         y = df["direction_label"].astype(int)
+        min_train = self._effective_min_train(len(df))
+        if min_train < self.min_train_bars:
+            logger.info("fenetre de %d barres : exigence d'entrainement ramenee "
+                        "de %d a %d barres", len(df), self.min_train_bars, min_train)
 
         direction = pd.Series(1, index=df.index, dtype=int)      # 1 = attente
         quality = pd.Series(0.0, index=df.index, dtype=float)
@@ -250,7 +277,7 @@ class WalkForwardSignals(SignalSource):
         for fold in range(1, self.n_folds):
             train_end = edges[fold]
             test_start, test_end = edges[fold], edges[fold + 1]
-            if train_end < self.min_train_bars or test_start >= test_end:
+            if train_end < min_train or test_start >= test_end:
                 continue
 
             X_train = X.iloc[:train_end]
@@ -407,6 +434,24 @@ class Arena:
         self._sealed = True
 
         traded = int((signals["direction"] != 1).sum())
+
+        # Un monde ou personne ne peut trader n'est pas un monde difficile,
+        # c'est un monde casse. Sans ce garde-fou, les 40 genomes y
+        # obtenaient 0.0000 et le rapport concluait « l'evolution n'a rien
+        # apporte » -- alors qu'aucun signal n'avait ete produit.
+        if traded == 0:
+            raise ValueError(
+                f"aucun signal exploitable dans {self.world.describe()} : "
+                f"la source « {self.signals_source.name} » n'a produit que des "
+                f"attentes sur {len(df)} barres. Fenetre trop courte pour "
+                f"entrainer le modele, ou donnees inexploitables. "
+                f"Juger des genomes ici ne mesurerait rien.")
+
+        if traded < MIN_TRADEABLE_SIGNALS:
+            logger.warning("%s : seulement %d signaux exploitables sur %d barres — "
+                           "les scores seront tres bruites",
+                           self.world.describe(), traded, len(df))
+
         logger.info("Monde scelle : %s | %d barres exploitables sur %d",
                     self.world.describe(), traded, len(df))
         return self.world

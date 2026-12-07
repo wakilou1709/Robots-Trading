@@ -30,6 +30,7 @@ sys.path.insert(0, str(_ROOT / "ML"))
 from backtesting.backtest_engine import BacktestResult  # noqa: E402
 
 from darwin.arena import (  # noqa: E402
+    ABSOLUTE_MIN_TRAIN_BARS,
     FORBIDDEN_FEATURES,
     STATIONARY_FEATURES,
     Arena,
@@ -188,6 +189,50 @@ class TestSignalHonesty(unittest.TestCase):
         a = WalkForwardSignals(n_folds=3, seed=42, min_train_bars=100).build(df)
         b = WalkForwardSignals(n_folds=3, seed=42, min_train_bars=100).build(df)
         pd.testing.assert_frame_equal(a, b)
+
+
+class TestSilentEmptyWorlds(unittest.TestCase):
+    """
+    Le bug le plus dangereux rencontre : une fenetre trop courte pour
+    entrainer le walk-forward ne produisait AUCUN signal, les 40 genomes
+    obtenaient une fitness de 0.0000, et le rapport concluait
+    « l'evolution n'a rien apporte ». Un echec silencieux deguise en
+    resultat, sur huit generations et trois marches.
+    """
+
+    def test_training_requirement_adapts_to_the_window(self):
+        source = WalkForwardSignals(n_folds=5, min_train_bars=1500)
+        # Fenetre H4 typique : 1500 barres d'exigence n'y tiennent pas.
+        self.assertLess(source._effective_min_train(2430), 1500)
+        # Fenetre H1 large : l'exigence demandee est tenable, on la garde.
+        self.assertEqual(source._effective_min_train(31000), 1500)
+
+    def test_the_training_floor_is_never_breached(self):
+        source = WalkForwardSignals(n_folds=5, min_train_bars=1500)
+        self.assertGreaterEqual(source._effective_min_train(50),
+                                ABSOLUTE_MIN_TRAIN_BARS)
+
+    def test_a_world_with_no_tradeable_signal_is_refused(self):
+        """Juger des genomes dans un monde muet ne mesure rien."""
+
+        class Silent(StubSignals):
+            def build(self, df):
+                frame = super().build(df)
+                frame["direction"] = 1          # attente partout
+                return frame
+
+        arena = Arena(WorldSpec("EURUSD", "H1", "2022-01-01", "2022-12-31"), Silent())
+        arena._load_bars = lambda: synthetic_bars()
+        with self.assertRaises(ValueError) as caught:
+            arena.build()
+        self.assertIn("aucun signal exploitable", str(caught.exception))
+
+    def test_a_short_window_still_produces_signals(self):
+        """Avec l'exigence adaptee, une fenetre courte reste jouable."""
+        df = synthetic_bars(1740)
+        signals = WalkForwardSignals(n_folds=5, min_train_bars=1500).build(df)
+        self.assertGreater(int((signals["direction"] != 1).sum()), 0,
+                           "une fenetre de 1740 barres doit produire des signaux")
 
 
 class TestArenaSealsTheWorld(unittest.TestCase):
