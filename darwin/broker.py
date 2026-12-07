@@ -437,21 +437,30 @@ class ExecutionEngine:
                     f"{self.guards.max_orders_per_cycle} ordres deja envoyes"))
                 continue
 
-            if account.equity > 0:
-                order_fraction = intent.notional / account.equity
-                if order_fraction > self.guards.max_order_fraction:
-                    results.append(self._reject(
-                        intent, RejectionReason.ORDER_TOO_LARGE,
-                        f"{order_fraction:.1%} du capital, plafond "
-                        f"{self.guards.max_order_fraction:.1%}"))
-                    continue
+            order_fraction = (intent.notional / account.equity
+                              if account.equity > 0 else 0.0)
 
-            # Un plafond d'exposition ne doit jamais empecher de REDUIRE
-            # le risque : sinon un compte trop expose devient un piege.
-            if not closing and exposure >= self.guards.max_total_exposure:
+            if order_fraction > self.guards.max_order_fraction:
+                results.append(self._reject(
+                    intent, RejectionReason.ORDER_TOO_LARGE,
+                    f"{order_fraction:.1%} du capital, plafond "
+                    f"{self.guards.max_order_fraction:.1%}"))
+                continue
+
+            # Le plafond porte sur l'exposition QUE L'ORDRE CREERAIT, pas
+            # sur celle d'avant. Tester l'exposition courante laissait un
+            # compte a 8 % sous un plafond de 10 % absorber un ordre de
+            # 30 % : le plafond ne bloquait que le suivant, une fois le
+            # mal fait.
+            #
+            # Il ne s'applique jamais aux fermetures : sinon un compte
+            # deja trop expose ne pourrait plus se degager, et le
+            # garde-fou deviendrait un piege.
+            projected = exposure + order_fraction
+            if not closing and projected > self.guards.max_total_exposure:
                 results.append(self._reject(
                     intent, RejectionReason.EXPOSURE_CAP,
-                    f"exposition {exposure:.1%}, plafond "
+                    f"porterait l'exposition a {projected:.1%}, plafond "
                     f"{self.guards.max_total_exposure:.1%}"))
                 continue
 
@@ -477,8 +486,7 @@ class ExecutionEngine:
 
             if result.executed:
                 sent += 1
-                if not closing:
-                    exposure += intent.notional / max(account.equity, 1.0)
+                exposure += order_fraction if not closing else -order_fraction
             results.append(result)
 
         self._record(self._summary(results))
