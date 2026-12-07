@@ -1,0 +1,1608 @@
+{
+  "tolerance": 1e-09,
+  "cases": [
+    {
+      "name": "empty_population",
+      "description": "Sans aucune strategie, tout le capital reste en reserve.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "calm_trend",
+        "confidence": 1.0,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.1998549,
+        "notes": ""
+      },
+      "strategies": [],
+      "expected": {
+        "cash_fraction": 1.0,
+        "invested_fraction": 0,
+        "exposure_budget": 0.9,
+        "slices": []
+      }
+    },
+    {
+      "name": "paper_gets_no_real_capital",
+      "description": "Une strategie en paper trading ne recoit jamais d'argent reel.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "calm_trend",
+        "confidence": 1.0,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.1998549,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:paper1",
+          "genome_id": "paper1",
+          "symbol": "EURUSD",
+          "stage": "paper",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "paper1",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.2
+            },
+            "trades_by_regime": {
+              "calm_trend": 120
+            },
+            "evaluated_at": 1796616521.1998768,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 1.0,
+        "invested_fraction": 0,
+        "exposure_budget": 0.9,
+        "slices": []
+      }
+    },
+    {
+      "name": "candidate_gets_no_real_capital",
+      "description": "Une candidate non plus.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "calm_trend",
+        "confidence": 1.0,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.1998549,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:cand1",
+          "genome_id": "cand1",
+          "symbol": "EURUSD",
+          "stage": "candidate",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "cand1",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.2
+            },
+            "trades_by_regime": {
+              "calm_trend": 120
+            },
+            "evaluated_at": 1796616521.1999128,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 1.0,
+        "invested_fraction": 0,
+        "exposure_budget": 0.9,
+        "slices": []
+      }
+    },
+    {
+      "name": "single_live_strategy_is_capped",
+      "description": "Une seule strategie en production ne depasse pas le plafond individuel.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "calm_trend",
+        "confidence": 1.0,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.1998549,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:live1",
+          "genome_id": "live1",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "live1",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.2
+            },
+            "trades_by_regime": {
+              "calm_trend": 120
+            },
+            "evaluated_at": 1796616521.1999497,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 0.75,
+        "invested_fraction": 0.25,
+        "exposure_budget": 0.9,
+        "slices": [
+          {
+            "strategy_id": "EURUSD:live1",
+            "symbol": "EURUSD",
+            "fraction": 0.25
+          }
+        ]
+      }
+    },
+    {
+      "name": "regime_proven_outranks_untested",
+      "description": "Eprouvee dans le regime courant > jamais testee dedans.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "calm_trend",
+        "confidence": 1.0,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.1998549,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:proven",
+          "genome_id": "proven",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "proven",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.2
+            },
+            "trades_by_regime": {
+              "calm_trend": 120
+            },
+            "evaluated_at": 1796616521.200004,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "XAUUSD:untested",
+          "genome_id": "untested",
+          "symbol": "XAUUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "untested",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "crisis": 0.2
+            },
+            "trades_by_regime": {
+              "crisis": 120
+            },
+            "evaluated_at": 1796616521.2000082,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 0.516667,
+        "invested_fraction": 0.483333,
+        "exposure_budget": 0.9,
+        "slices": [
+          {
+            "strategy_id": "EURUSD:proven",
+            "symbol": "EURUSD",
+            "fraction": 0.25
+          },
+          {
+            "strategy_id": "XAUUSD:untested",
+            "symbol": "XAUUSD",
+            "fraction": 0.233333
+          }
+        ]
+      }
+    },
+    {
+      "name": "loser_in_this_regime_gets_nothing",
+      "description": "Une strategie qui perd dans le regime courant est ecartee.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "calm_trend",
+        "confidence": 1.0,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.1998549,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:winner",
+          "genome_id": "winner",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "winner",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.2
+            },
+            "trades_by_regime": {
+              "calm_trend": 120
+            },
+            "evaluated_at": 1796616521.2000866,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "XAUUSD:loser",
+          "genome_id": "loser",
+          "symbol": "XAUUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "loser",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": -0.15
+            },
+            "trades_by_regime": {
+              "calm_trend": 90
+            },
+            "evaluated_at": 1796616521.200091,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 0.75,
+        "invested_fraction": 0.25,
+        "exposure_budget": 0.9,
+        "slices": [
+          {
+            "strategy_id": "EURUSD:winner",
+            "symbol": "EURUSD",
+            "fraction": 0.25
+          }
+        ]
+      }
+    },
+    {
+      "name": "anecdotal_regime_history_is_ignored",
+      "description": "Moins de 10 trades dans un regime : anecdote, pas une mesure. La strategie retombe sur sa fitness globale, minoree.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "calm_trend",
+        "confidence": 1.0,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.1998549,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:thin",
+          "genome_id": "thin",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "thin",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.9
+            },
+            "trades_by_regime": {
+              "calm_trend": 4
+            },
+            "evaluated_at": 1796616521.2001624,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 0.75,
+        "invested_fraction": 0.25,
+        "exposure_budget": 0.9,
+        "slices": [
+          {
+            "strategy_id": "EURUSD:thin",
+            "symbol": "EURUSD",
+            "fraction": 0.25
+          }
+        ]
+      }
+    },
+    {
+      "name": "symbol_cap_limits_a_crowd",
+      "description": "Quatre strategies sur EURUSD restent un seul pari sur EURUSD.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "calm_trend",
+        "confidence": 1.0,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.1998549,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:crowd0",
+          "genome_id": "crowd0",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "crowd0",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.2
+            },
+            "trades_by_regime": {
+              "calm_trend": 120
+            },
+            "evaluated_at": 1796616521.2002149,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "EURUSD:crowd1",
+          "genome_id": "crowd1",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "crowd1",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.2
+            },
+            "trades_by_regime": {
+              "calm_trend": 120
+            },
+            "evaluated_at": 1796616521.2002192,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "EURUSD:crowd2",
+          "genome_id": "crowd2",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "crowd2",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.2
+            },
+            "trades_by_regime": {
+              "calm_trend": 120
+            },
+            "evaluated_at": 1796616521.200223,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "EURUSD:crowd3",
+          "genome_id": "crowd3",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "crowd3",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.2
+            },
+            "trades_by_regime": {
+              "calm_trend": 120
+            },
+            "evaluated_at": 1796616521.2002263,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 0.6,
+        "invested_fraction": 0.4,
+        "exposure_budget": 0.9,
+        "slices": [
+          {
+            "strategy_id": "EURUSD:crowd0",
+            "symbol": "EURUSD",
+            "fraction": 0.1
+          },
+          {
+            "strategy_id": "EURUSD:crowd1",
+            "symbol": "EURUSD",
+            "fraction": 0.1
+          },
+          {
+            "strategy_id": "EURUSD:crowd2",
+            "symbol": "EURUSD",
+            "fraction": 0.1
+          },
+          {
+            "strategy_id": "EURUSD:crowd3",
+            "symbol": "EURUSD",
+            "fraction": 0.1
+          }
+        ]
+      }
+    },
+    {
+      "name": "crisis_collapses_exposure",
+      "description": "En crise, l'exposition s'effondre malgre de bons resultats.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "crisis",
+        "confidence": 1.0,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.9,
+        "observed_at": 1796616521.2003715,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:live1",
+          "genome_id": "live1",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "live1",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "crisis": 0.2
+            },
+            "trades_by_regime": {
+              "crisis": 120
+            },
+            "evaluated_at": 1796616521.2003777,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 0.9,
+        "invested_fraction": 0.1,
+        "exposure_budget": 0.1,
+        "slices": [
+          {
+            "strategy_id": "EURUSD:live1",
+            "symbol": "EURUSD",
+            "fraction": 0.1
+          }
+        ]
+      }
+    },
+    {
+      "name": "unclear_regime_reduces_exposure",
+      "description": "Une lecture de regime floue reduit l'exposition.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "calm_trend",
+        "confidence": 0.0,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.2004256,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:live1",
+          "genome_id": "live1",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "live1",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.2
+            },
+            "trades_by_regime": {
+              "calm_trend": 120
+            },
+            "evaluated_at": 1796616521.2004309,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 0.75,
+        "invested_fraction": 0.25,
+        "exposure_budget": 0.45,
+        "slices": [
+          {
+            "strategy_id": "EURUSD:live1",
+            "symbol": "EURUSD",
+            "fraction": 0.25
+          }
+        ]
+      }
+    },
+    {
+      "name": "ruined_strategy_is_not_credible",
+      "description": "Un drawdown ruineux rend le resultat inexploitable, quel que soit le gain.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "calm_trend",
+        "confidence": 1.0,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.1998549,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:ruined",
+          "genome_id": "ruined",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.48256,
+          "latest": {
+            "genome_id": "ruined",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 1.5,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.95,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 3000,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.5
+            },
+            "trades_by_regime": {
+              "calm_trend": 900
+            },
+            "evaluated_at": 1796616521.2004828,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.48256,
+            "evidence_factor": 1.0,
+            "is_credible": false
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 1.0,
+        "invested_fraction": 0,
+        "exposure_budget": 0.9,
+        "slices": []
+      }
+    },
+    {
+      "name": "thin_sample_is_not_credible",
+      "description": "Trop peu de trades pour conclure : pas de capital.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "calm_trend",
+        "confidence": 1.0,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.1998549,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:tiny",
+          "genome_id": "tiny",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.18051,
+          "latest": {
+            "genome_id": "tiny",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 7,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.2
+            },
+            "trades_by_regime": {
+              "calm_trend": 7
+            },
+            "evaluated_at": 1796616521.200522,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.18051,
+            "evidence_factor": 0.2646,
+            "is_credible": false
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 1.0,
+        "invested_fraction": 0,
+        "exposure_budget": 0.9,
+        "slices": []
+      }
+    },
+    {
+      "name": "failed_evaluation_gets_nothing",
+      "description": "Une evaluation en erreur ne finance rien.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "calm_trend",
+        "confidence": 1.0,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.1998549,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:broken",
+          "genome_id": "broken",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.0,
+          "latest": {
+            "genome_id": "broken",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {},
+            "trades_by_regime": {},
+            "evaluated_at": 1796616521.2005608,
+            "error": "RuntimeError: moteur indisponible",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.0,
+            "evidence_factor": 1.0,
+            "is_credible": false
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 1.0,
+        "invested_fraction": 0,
+        "exposure_budget": 0.9,
+        "slices": []
+      }
+    },
+    {
+      "name": "crumbs_are_not_opened",
+      "description": "Une ligne sous le seuil utile n'est pas ouverte : elle paierait surtout des couts de transaction.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "volatile_range",
+        "confidence": 0.3,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.200632,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "SYM0:many0",
+          "genome_id": "many0",
+          "symbol": "SYM0",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "many0",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_range": 0.05
+            },
+            "trades_by_regime": {
+              "volatile_range": 50
+            },
+            "evaluated_at": 1796616521.2006385,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "SYM1:many1",
+          "genome_id": "many1",
+          "symbol": "SYM1",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "many1",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_range": 0.05
+            },
+            "trades_by_regime": {
+              "volatile_range": 50
+            },
+            "evaluated_at": 1796616521.2006452,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "SYM2:many2",
+          "genome_id": "many2",
+          "symbol": "SYM2",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "many2",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_range": 0.05
+            },
+            "trades_by_regime": {
+              "volatile_range": 50
+            },
+            "evaluated_at": 1796616521.200649,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "SYM3:many3",
+          "genome_id": "many3",
+          "symbol": "SYM3",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "many3",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_range": 0.05
+            },
+            "trades_by_regime": {
+              "volatile_range": 50
+            },
+            "evaluated_at": 1796616521.2006524,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "SYM4:many4",
+          "genome_id": "many4",
+          "symbol": "SYM4",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "many4",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_range": 0.05
+            },
+            "trades_by_regime": {
+              "volatile_range": 50
+            },
+            "evaluated_at": 1796616521.2006552,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "SYM5:many5",
+          "genome_id": "many5",
+          "symbol": "SYM5",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "many5",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_range": 0.05
+            },
+            "trades_by_regime": {
+              "volatile_range": 50
+            },
+            "evaluated_at": 1796616521.2006583,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "SYM6:many6",
+          "genome_id": "many6",
+          "symbol": "SYM6",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "many6",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_range": 0.05
+            },
+            "trades_by_regime": {
+              "volatile_range": 50
+            },
+            "evaluated_at": 1796616521.200662,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "SYM7:many7",
+          "genome_id": "many7",
+          "symbol": "SYM7",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "many7",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_range": 0.05
+            },
+            "trades_by_regime": {
+              "volatile_range": 50
+            },
+            "evaluated_at": 1796616521.200667,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "SYM8:many8",
+          "genome_id": "many8",
+          "symbol": "SYM8",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "many8",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_range": 0.05
+            },
+            "trades_by_regime": {
+              "volatile_range": 50
+            },
+            "evaluated_at": 1796616521.200672,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "SYM9:many9",
+          "genome_id": "many9",
+          "symbol": "SYM9",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "many9",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_range": 0.05
+            },
+            "trades_by_regime": {
+              "volatile_range": 50
+            },
+            "evaluated_at": 1796616521.2006772,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "SYM10:many10",
+          "genome_id": "many10",
+          "symbol": "SYM10",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "many10",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_range": 0.05
+            },
+            "trades_by_regime": {
+              "volatile_range": 50
+            },
+            "evaluated_at": 1796616521.2006805,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "SYM11:many11",
+          "genome_id": "many11",
+          "symbol": "SYM11",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "many11",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_range": 0.05
+            },
+            "trades_by_regime": {
+              "volatile_range": 50
+            },
+            "evaluated_at": 1796616521.2006838,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 1.0,
+        "invested_fraction": 0,
+        "exposure_budget": 0.2275,
+        "slices": []
+      }
+    },
+    {
+      "name": "every_regime_has_a_budget",
+      "description": "Chaque regime connu produit un plan equilibre.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "volatile_trend",
+        "confidence": 0.75,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796616521.2009573,
+        "notes": ""
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:live1",
+          "genome_id": "live1",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "live1",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_trend": 0.18
+            },
+            "trades_by_regime": {
+              "volatile_trend": 60
+            },
+            "evaluated_at": 1796616521.200963,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "XAUUSD:live2",
+          "genome_id": "live2",
+          "symbol": "XAUUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "live2",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "volatile_trend": 0.09
+            },
+            "trades_by_regime": {
+              "volatile_trend": 45
+            },
+            "evaluated_at": 1796616521.2009673,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 0.5187,
+        "invested_fraction": 0.4813,
+        "exposure_budget": 0.4813,
+        "slices": [
+          {
+            "strategy_id": "EURUSD:live1",
+            "symbol": "EURUSD",
+            "fraction": 0.24065
+          },
+          {
+            "strategy_id": "XAUUSD:live2",
+            "symbol": "XAUUSD",
+            "fraction": 0.24065
+          }
+        ]
+      }
+    }
+  ]
+}

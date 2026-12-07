@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: darwin-brain
+
+server:
+  port: 8088
+
+darwin:
+  # Le journal ecrit par la boucle Python. Le service le lit seulement.
+  journal-path: ../darwin_state/journal.jsonl
+
+logging:
+  level:
+    com.robotstrading.brain: INFO

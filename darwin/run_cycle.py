@@ -37,6 +37,7 @@ from darwin.brain import Brain, RiskPolicy  # noqa: E402
 from darwin.contracts import Evaluation, LifecycleStage, WorldSpec  # noqa: E402
 from darwin.factory import EvolutionSettings, Factory  # noqa: E402
 from darwin.journal import Journal  # noqa: E402
+from darwin.publisher import DEFAULT_URL, BrainUnavailable, publish  # noqa: E402
 from darwin.regime import read_regime  # noqa: E402
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
@@ -59,7 +60,8 @@ def run(symbol: str = "EURUSD",
         capital: float = 100_000.0,
         seed: int = 42,
         oracle: bool = False,
-        journal_path: Path | None = None) -> Journal:
+        journal_path: Path | None = None,
+        publish_to: str | None = None) -> Journal:
     """Fait tourner la boucle et retourne le journal du cycle."""
 
     logging.getLogger("backtesting.backtest_engine").setLevel(logging.ERROR)
@@ -182,8 +184,34 @@ def run(symbol: str = "EURUSD",
     if problems:
         print(f"  {RED}plan incoherent : {'; '.join(problems)}{RESET}")
 
+    # --- publication vers le cerveau Spring Boot --------------------------
+    #
+    # Facultatif par construction : une simulation ne doit pas echouer
+    # parce qu'un service web n'est pas demarre.
+    if publish_to:
+        _hr("4. PUBLICATION  —  vers le cerveau Spring Boot")
+        try:
+            answer = publish(factory.population, reading,
+                             brain.policy, capital, base_url=publish_to)
+            print(f"  cycle accepte (#{answer['cycle_count']}) par {publish_to}")
+            print(f"  le cerveau Java a decide : {answer['slices']} ligne(s), "
+                  f"reserve {answer['cash_fraction']:.1%}")
+            if abs(answer["cash_fraction"] - allocation.cash_fraction) > 1e-6:
+                print(f"  {RED}DIVERGENCE : Python dit "
+                      f"{allocation.cash_fraction:.6f}, Java dit "
+                      f"{answer['cash_fraction']:.6f}{RESET}")
+                journal.anomaly(
+                    "Les deux cerveaux ne sont pas d'accord sur la reserve : "
+                    f"Python {allocation.cash_fraction:.6f}, "
+                    f"Java {answer['cash_fraction']:.6f}.",
+                    python=allocation.cash_fraction, java=answer["cash_fraction"])
+            else:
+                print(f"  {GREEN}les deux cerveaux sont d'accord{RESET}")
+        except BrainUnavailable as exc:
+            print(f"  {YELLOW}non publie : {exc}{RESET}")
+
     # --- le journal -------------------------------------------------------
-    _hr("4. LE JOURNAL  —  la boucle, en francais, sans LLM")
+    _hr("5. LE JOURNAL  —  la boucle, en francais, sans LLM")
     entries = journal.entries(cycle_id=journal.cycle_id)
     print(f"  {len(entries)} evenements consignes dans {journal.path}")
     print(f"\n{journal.story(journal.cycle_id, limit=8)}")
@@ -207,6 +235,10 @@ def main(argv: List[str] | None = None) -> int:
                         help="signaux qui voient le futur : plafond theorique, "
                              "resultats irrealisables")
     parser.add_argument("--journal", type=Path, default=None)
+    parser.add_argument("--publish", nargs="?", const=DEFAULT_URL, default=None,
+                        metavar="URL",
+                        help=f"publie le cycle vers le cerveau Spring Boot "
+                             f"(par defaut {DEFAULT_URL})")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
@@ -215,7 +247,7 @@ def main(argv: List[str] | None = None) -> int:
         run(symbol=args.symbol, timeframe=args.timeframe, start=args.start,
             end=args.end, generations=args.generations, population=args.population,
             capital=args.capital, seed=args.seed, oracle=args.oracle,
-            journal_path=args.journal)
+            journal_path=args.journal, publish_to=args.publish)
     except FileNotFoundError as exc:
         print(f"{RED}{exc}{RESET}", file=sys.stderr)
         return 1
