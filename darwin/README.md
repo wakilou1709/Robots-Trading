@@ -86,6 +86,11 @@ au pire on coupe, jamais on n'augmente. Voir `context.py`.
 | `broker.py` | Réconciliation plan → ordres, garde-fous, journalisation |
 | `platforms.py` | Adaptateurs MT5 et Binance |
 | `credentials.py` | Chargement des identifiants, caviardage, contrôle des droits |
+| `pilot.py` | Claude révise chaque ordre — peut réduire ou rejeter, jamais grossir |
+| `monitor.py` | Superviseur : surveille le compte et **coupe** tout seul |
+| `sweep.py` | Où un edge existe-t-il sur la grille des marchés |
+| `validate.py` | Cet edge persiste-t-il, ou n'était-ce qu'un épisode |
+| `windows_setup.py` | Contrôle de préparation d'une machine Windows |
 | `conformance.py` | Les cas de référence qui empêchent les deux cerveaux de diverger |
 
 ## Le cerveau Spring Boot
@@ -125,7 +130,7 @@ Pour activer le chemin réel, il faut `ANTHROPIC_API_KEY` dans l'environnement.
 ## Tests
 
 ```bash
-python3 -m unittest discover darwin/tests     # 175 tests
+python3 -m unittest discover darwin/tests     # 199 tests
 cd brain-service && mvn test                  #  17 tests
 ```
 
@@ -160,6 +165,8 @@ Les garde-fous bornent le plan sans le lire : taille par ordre, nombre d'ordres
 par cycle, exposition totale, fraîcheur du plan, arrêt d'urgence. **Les
 fermetures échappent toujours au plafond d'exposition** — sinon un compte trop
 exposé devient un piège.
+
+**Déploiement Windows : [WINDOWS.md](WINDOWS.md)** — la séquence du réveil.
 
 **Guide complet : [BRANCHEMENT.md](BRANCHEMENT.md)** — où mettre les clés,
 réglages Binance et MT5, et pourquoi IQ Option n'est pas branché.
