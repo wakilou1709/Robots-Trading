@@ -38,6 +38,7 @@ from __future__ import annotations
 import logging
 from typing import Dict, List, Optional
 
+from darwin.credentials import CredentialsError, PlatformCredentials, load
 from darwin.broker import (
     AccountSnapshot,
     Broker,
@@ -85,7 +86,9 @@ class MT5Broker(Broker):
     verified_live = False
 
     def __init__(self, magic: int = 20261207, deviation: int = 20,
-                 filling_mode: Optional[int] = None):
+                 filling_mode: Optional[int] = None,
+                 login: Optional[int] = None, password: Optional[str] = None,
+                 server: Optional[str] = None, path: Optional[str] = None):
         try:
             import MetaTrader5 as mt5
         except ImportError as exc:
@@ -100,13 +103,36 @@ class MT5Broker(Broker):
         self.deviation = deviation
         self.filling_mode = filling_mode
 
-        if not mt5.initialize():
+        # Sans login, on se raccroche a la session deja ouverte dans le
+        # terminal. C'est le cas le plus sur : aucun mot de passe ne
+        # transite par le programme.
+        options = {}
+        if path:
+            options["path"] = path
+        if login:
+            options.update(login=int(login), password=password or "",
+                           server=server or "")
+
+        if not mt5.initialize(**options):
             raise PlatformUnavailable(
                 f"initialisation MT5 refusee : {mt5.last_error()}. "
-                f"Le terminal doit tourner et le trading algorithmique "
-                f"doit y etre autorise.")
+                f"Le terminal doit tourner, le trading algorithmique y etre "
+                f"autorise, et le compte connecte.")
 
+        account = mt5.account_info()
+        if account is None:
+            mt5.shutdown()
+            raise PlatformUnavailable(
+                f"terminal joignable mais aucun compte connecte : "
+                f"{mt5.last_error()}")
+
+        # MT5 expose le type de compte : on ne devine pas s'il est reel.
+        self.is_demo = bool(getattr(account, "trade_mode", 0) == 0)
+        self.account_label = f"{account.login} @ {account.server}"
         self.can_trade = True
+
+        if not self.is_demo:
+            logger.warning("MT5 connecte a un compte REEL (%s)", self.account_label)
 
     def close(self) -> None:
         try:
@@ -355,6 +381,38 @@ PLATFORMS = {
 }
 
 
+def from_credentials(platform: str,
+                     credentials: Optional[PlatformCredentials] = None) -> Broker:
+    """
+    Construit un adaptateur a partir des identifiants configures.
+
+    Les valeurs ne transitent que d'ici vers le client de la plateforme :
+    elles ne sont ni journalisees, ni renvoyees, ni publiees vers le
+    service Spring Boot.
+    """
+    if platform == "paper":
+        from darwin.broker import PaperBroker
+        return PaperBroker(prices={"EURUSD": 1.08, "XAUUSD": 2400.0})
+
+    creds = credentials if credentials is not None else load(platform)
+
+    if platform == "binance":
+        creds.require("api_key", "api_secret")
+        return BinanceBroker(api_key=creds.get("api_key"),
+                             api_secret=creds.get("api_secret"),
+                             quote_asset=creds.get("quote_asset") or "USDT",
+                             testnet=creds.sandbox)
+
+    if platform == "mt5":
+        login = creds.get("login")
+        return MT5Broker(login=int(login) if login and str(login) != "0" else None,
+                         password=creds.get("password"),
+                         server=creds.get("server"),
+                         path=creds.get("path"))
+
+    raise PlatformUnavailable(f"plateforme inconnue : {platform}")
+
+
 def check(platform: str, **kwargs) -> int:
     """
     Verification en LECTURE SEULE d'une plateforme.
@@ -370,24 +428,30 @@ def check(platform: str, **kwargs) -> int:
         print("  qui est pilote par signal et non par etat cible.")
         return 1
 
+    if platform not in PLATFORMS:
+        print(f"  plateforme inconnue : {platform}")
+        print(f"  connues : {', '.join(PLATFORMS)}, iqoption")
+        return 1
+
     try:
-        if platform == "paper":
-            from darwin.broker import PaperBroker
-            broker: Broker = PaperBroker(prices={"EURUSD": 1.08, "XAUUSD": 2400.0})
-        elif platform == "mt5":
-            broker = MT5Broker(**kwargs)
-        elif platform == "binance":
-            broker = BinanceBroker(**kwargs)
-        else:
-            print(f"  plateforme inconnue : {platform}")
-            print(f"  connues : {', '.join(PLATFORMS)}")
-            return 1
+        broker = from_credentials(platform, **kwargs)
+    except CredentialsError as exc:
+        print(f"  IDENTIFIANTS : {exc}")
+        print(f"\n  Inspecter la configuration : python3 -m darwin.credentials")
+        return 1
     except PlatformUnavailable as exc:
         print(f"  INDISPONIBLE : {exc}")
         return 1
 
     verified = getattr(broker, "verified_live", True)
     print(f"  connexion      : OK ({broker.name})")
+    if hasattr(broker, "account_label"):
+        print(f"  compte         : {broker.account_label}")
+    if hasattr(broker, "is_demo"):
+        print(f"  type de compte : "
+              f"{'DEMONSTRATION' if broker.is_demo else 'REEL — argent engage'}")
+    if getattr(broker, "testnet", None) is False:
+        print(f"  reseau         : REEL — argent engage")
     print(f"  eprouve en reel: {'oui' if verified else 'NON — ne pas armer sans les 4 etapes'}")
 
     try:

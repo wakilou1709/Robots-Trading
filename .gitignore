@@ -59,3 +59,7 @@ nul
 
 # Etat runtime de darwin (journal, populations) -- pas du code
 darwin_state/
+
+# Identifiants de plateformes — jamais dans le depot
+credentials.toml
+*.credentials
