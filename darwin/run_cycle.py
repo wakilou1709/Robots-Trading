@@ -65,7 +65,8 @@ def run(symbol: str = "EURUSD",
         journal_path: Path | None = None,
         publish_to: str | None = None,
         context_text: str | None = None,
-        narrate: bool = False) -> Journal:
+        narrate: bool = False,
+        overlap: float = 0.0) -> Journal:
     """Fait tourner la boucle et retourne le journal du cycle."""
 
     logging.getLogger("backtesting.backtest_engine").setLevel(logging.ERROR)
@@ -84,7 +85,11 @@ def run(symbol: str = "EURUSD",
     _hr("1. LES MONDES")
     base = WorldSpec(symbol, timeframe, start, end,
                      initial_capital=capital, seed=seed)
-    windows = rolling_worlds(base, generations)
+    # Un chevauchement allonge chaque fenetre. Necessaire sur les
+    # timeframes longs : decouper 7 779 barres H4 en cinq tranches donne
+    # moins que le minimum d'entrainement du walk-forward, et presque
+    # aucune tranche ne produirait de signal.
+    windows = rolling_worlds(base, generations, overlap=overlap)
     make_source = ((lambda: OracleSignals()) if oracle
                    else (lambda: WalkForwardSignals(n_folds=5, seed=seed)))
 
@@ -264,6 +269,9 @@ def main(argv: List[str] | None = None) -> int:
                         help="signaux qui voient le futur : plafond theorique, "
                              "resultats irrealisables")
     parser.add_argument("--journal", type=Path, default=None)
+    parser.add_argument("--overlap", type=float, default=0.0, metavar="0..0.9",
+                        help="chevauchement des fenetres ; allonge chaque monde "
+                             "quand la periode est courte (ex. 0.5 en H4)")
     parser.add_argument("--context", type=Path, default=None, metavar="FICHIER",
                         help="fichier texte (calendrier macro, nouvelles) evalue "
                              "pour reduire l'exposition si besoin")
@@ -284,7 +292,7 @@ def main(argv: List[str] | None = None) -> int:
             journal_path=args.journal, publish_to=args.publish,
             context_text=(args.context.read_text(encoding="utf-8")
                           if args.context else None),
-            narrate=args.narrate)
+            narrate=args.narrate, overlap=args.overlap)
     except FileNotFoundError as exc:
         print(f"{RED}{exc}{RESET}", file=sys.stderr)
         return 1

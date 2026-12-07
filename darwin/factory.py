@@ -230,6 +230,15 @@ class Factory:
         if verdict is Verdict.PROMOTE:
             return ladder[min(index + 1, len(ladder) - 1)]
         if verdict is Verdict.DEMOTE:
+            # Sous CANDIDATE il n'y a pas de cran plus bas, seulement la
+            # mort. Retrograder une candidate la tuait donc des sa
+            # premiere generation faible -- avant qu'elle ait pu
+            # constituer la serie de deux evaluations que la promotion
+            # exige. Plus personne ne montait jamais. Une candidate
+            # reste candidate et perd sa serie ; c'est le compteur
+            # d'echecs consecutifs qui finit par la retirer.
+            if stage is LifecycleStage.CANDIDATE:
+                return LifecycleStage.CANDIDATE
             return ladder[max(index - 1, 0)]
         return stage
 

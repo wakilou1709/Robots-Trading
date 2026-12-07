@@ -163,6 +163,48 @@ class TestFactory(unittest.TestCase):
         self.assertIn("drawdown", reason)
         self.assertNotIn("trades seulement", reason)
 
+    def test_a_weak_candidate_is_not_killed_on_its_first_bad_generation(self):
+        """
+        Sous CANDIDATE il n'y a pas de cran plus bas, seulement la mort.
+        Retrograder une candidate la tuait donc avant qu'elle ait pu
+        constituer la serie de deux evaluations que la promotion exige :
+        plus personne ne montait jamais. En H4 sur 5 generations, 18 a 21
+        genomes sur 24 etaient retires par generation, pour zero promotion.
+        """
+        self.assertIs(Factory._next_stage(LifecycleStage.CANDIDATE, Verdict.DEMOTE),
+                      LifecycleStage.CANDIDATE)
+
+    def test_paper_and_live_still_fall_immediately(self):
+        """L'asymetrie « on descend vite » tient au-dessus de CANDIDATE."""
+        self.assertIs(Factory._next_stage(LifecycleStage.LIVE, Verdict.DEMOTE),
+                      LifecycleStage.PAPER)
+        self.assertIs(Factory._next_stage(LifecycleStage.PAPER, Verdict.DEMOTE),
+                      LifecycleStage.CANDIDATE)
+
+    def test_a_candidate_is_retired_once_failures_accumulate(self):
+        """
+        Survivre a un mauvais tour, oui ; a une serie, non.
+
+        Le retrait s'observe sur le rapport de generation, pas sur la
+        population : une strategie retiree en sort au repeuplement.
+        """
+        factory = Factory("EURUSD", EvolutionSettings(population_size=4), seed=3)
+        factory.seed_population()
+
+        def losing(record):
+            return Evaluation(record.genome.genome_id, WORLD,
+                              cagr=-0.4, max_drawdown=0.2, trade_count=200)
+
+        reports = []
+        for _ in range(factory.settings.failures_before_retirement + 1):
+            reports.append(factory.advance(
+                {r.genome.genome_id: losing(r) for r in factory.population}))
+
+        self.assertEqual(reports[0].retirements, [],
+                         "un seul mauvais tour ne doit pas tuer une candidate")
+        self.assertTrue(any(r.retirements for r in reports[1:]),
+                        "des echecs repetes doivent finir par retirer")
+
     def test_promotion_climbs_one_rung_at_a_time(self):
         for stage, expected in ((LifecycleStage.CANDIDATE, LifecycleStage.PAPER),
                                 (LifecycleStage.PAPER, LifecycleStage.LIVE),
