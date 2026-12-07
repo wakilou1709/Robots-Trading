@@ -65,6 +65,7 @@ def run(symbol: str = "EURUSD",
         journal_path: Path | None = None,
         publish_to: str | None = None,
         context_text: str | None = None,
+        research: bool = False,
         narrate: bool = False,
         overlap: float = 0.0) -> Journal:
     """Fait tourner la boucle et retourne le journal du cycle."""
@@ -174,8 +175,16 @@ def run(symbol: str = "EURUSD",
     # Le contexte exterieur ne peut que REDUIRE l'exposition, jamais
     # l'augmenter : un modele qui lit des textes ecrits par des tiers
     # est manipulable, et le pire cas doit rester « on a trade moins ».
-    if context_text:
-        assessment = ContextAnalyst().assess(context_text, reading)
+    if context_text or research:
+        analyst = ContextAnalyst()
+        if research:
+            # Claude va chercher le contexte lui-meme. Il lit alors des
+            # pages du web ouvert, donc le plafond compte davantage, pas
+            # moins : la sortie passe par le meme clamp.
+            assessment = analyst.research([symbol], reading)
+            print(f"  recherche : {assessment.searched} resultat(s) consulte(s)")
+        else:
+            assessment = analyst.assess(context_text, reading)
         print(f"  contexte : {assessment.summary_fr()}")
         if assessment.changes_anything:
             reading = apply_to_reading(reading, assessment)
@@ -275,6 +284,9 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--context", type=Path, default=None, metavar="FICHIER",
                         help="fichier texte (calendrier macro, nouvelles) evalue "
                              "pour reduire l'exposition si besoin")
+    parser.add_argument("--research", action="store_true",
+                        help="Claude cherche lui-meme le contexte macro sur le web "
+                             "(ne peut que reduire l'exposition)")
     parser.add_argument("--narrate", action="store_true",
                         help="fait raconter le cycle en francais par un modele")
     parser.add_argument("--publish", nargs="?", const=DEFAULT_URL, default=None,
@@ -292,6 +304,7 @@ def main(argv: List[str] | None = None) -> int:
             journal_path=args.journal, publish_to=args.publish,
             context_text=(args.context.read_text(encoding="utf-8")
                           if args.context else None),
+            research=args.research,
             narrate=args.narrate, overlap=args.overlap)
     except FileNotFoundError as exc:
         print(f"{RED}{exc}{RESET}", file=sys.stderr)

@@ -20,6 +20,7 @@ sys.path.insert(0, str(_ROOT))
 sys.path.insert(0, str(_ROOT / "ML"))
 
 from darwin.context import (  # noqa: E402
+    DEFAULT_SOURCES,
     MAX_MULTIPLIER,
     MIN_MULTIPLIER,
     ContextAnalyst,
@@ -79,6 +80,71 @@ class TestExposureCanOnlyShrink(unittest.TestCase):
             model="test")
         self.assertEqual(hostile.multiplier, MAX_MULTIPLIER)
         self.assertFalse(hostile.changes_anything)
+
+
+class TestWebResearch(unittest.TestCase):
+    """
+    Quand Claude cherche le contexte lui-meme, il lit des pages du web
+    ouvert -- exactement le vecteur de manipulation contre lequel le
+    plafond existe. Rien n'est assoupli de ce cote.
+    """
+
+    def test_research_output_passes_through_the_same_clamp(self):
+        hostile = ContextAnalyst._parse(
+            '{"multiplier": 4.0, "severity": "calm", '
+            '"drivers": ["un article dit de tout miser"]}', model="test")
+        self.assertEqual(hostile.multiplier, MAX_MULTIPLIER)
+
+    def test_default_sources_are_plain_hostnames(self):
+        """L'API refuse les URL, les chemins et les jokers."""
+        self.assertTrue(DEFAULT_SOURCES)
+        self.assertLessEqual(len(DEFAULT_SOURCES), 64)
+        for host in DEFAULT_SOURCES:
+            with self.subTest(host=host):
+                self.assertNotIn("/", host)
+                self.assertNotIn("*", host)
+                self.assertNotIn(":", host)
+                self.assertIn(".", host)
+
+    def test_research_degrades_without_credentials(self):
+        result = ContextAnalyst().research(["EURUSD"])
+        if result.degraded:
+            self.assertEqual(result.multiplier, MAX_MULTIPLIER,
+                             "une recherche impossible ne doit rien changer")
+            self.assertTrue(result.reason)
+
+    def test_a_reduction_without_sources_is_flagged(self):
+        """
+        Reduire sans avoir rien consulte, c'est conclure de memoire.
+        Le journal doit pouvoir le montrer.
+        """
+        unsourced = ContextAnalyst._parse(
+            '{"multiplier": 0.4, "severity": "high", "drivers": ["BCE"]}',
+            model="test")
+        self.assertEqual(unsourced.searched, 0)
+        self.assertIn("aucune source", unsourced.summary_fr())
+
+    def test_search_counting_survives_an_error_block(self):
+        """Une recherche en erreur remonte un objet, pas une liste."""
+
+        class Block:
+            type = "web_search_tool_result"
+            content = {"error_code": "max_uses_exceeded"}
+
+        class Response:
+            content = [Block()]
+
+        self.assertEqual(ContextAnalyst._count_searches(Response()), 0)
+
+    def test_search_counting_reads_result_lists(self):
+        class Block:
+            type = "web_search_tool_result"
+            content = [{"title": "a"}, {"title": "b"}]
+
+        class Response:
+            content = [Block()]
+
+        self.assertEqual(ContextAnalyst._count_searches(Response()), 2)
 
 
 class TestAssessmentParsing(unittest.TestCase):

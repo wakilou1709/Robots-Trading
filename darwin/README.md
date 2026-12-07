@@ -38,6 +38,8 @@ Options utiles :
 | `--population N` | taille de la population |
 | `--oracle` | signaux qui voient le futur — plafond théorique, irréalisable |
 | `--context FICHIER` | évalue un contexte macro pour **réduire** l'exposition |
+| `--research` | Claude cherche lui-même le contexte macro sur le web |
+| `--overlap 0..0.9` | allonge les fenêtres (nécessaire en H4 et au-delà) |
 | `--narrate` | fait raconter le cycle en français |
 | `--publish [URL]` | publie vers le cerveau Spring Boot et vérifie l'accord |
 
@@ -80,6 +82,9 @@ au pire on coupe, jamais on n'augmente. Voir `context.py`.
 | `narrator.py` | Raconte un cycle ; se replie sur le journal brut sans clé API |
 | `context.py` | Évalue un contexte externe ; ne peut que réduire l'exposition |
 | `publisher.py` | Pont vers le cerveau Spring Boot |
+| `diagnose.py` | Dit si le plafond est dans le modèle, les coûts ou l'exécution |
+| `broker.py` | Réconciliation plan → ordres, garde-fous, journalisation |
+| `platforms.py` | Adaptateurs MT5 et Binance |
 | `conformance.py` | Les cas de référence qui empêchent les deux cerveaux de diverger |
 
 ## Le cerveau Spring Boot
@@ -119,16 +124,63 @@ Pour activer le chemin réel, il faut `ANTHROPIC_API_KEY` dans l'environnement.
 ## Tests
 
 ```bash
-python3 -m unittest discover darwin/tests     # 116 tests
+python3 -m unittest discover darwin/tests     # 155 tests
 cd brain-service && mvn test                  #  17 tests
 ```
 
+## Où est le plafond ?
+
+Quand rien n'atteint la production, assouplir les critères cache la cause.
+
+```bash
+python3 -m darwin.diagnose --symbol EURUSD --timeframe H4
+```
+
+Le diagnostic rejoue le **même monde** avec des signaux parfaits. Une stratégie
+qui ne gagne pas d'argent en connaissant le futur a un problème **en aval** du
+modèle. Trois verdicts possibles : `MODELE`, `COUTS`, `EXECUTION`.
+
+Mesuré sur ce dépôt : en **H1**, le modèle donne le bon sens dans 50,5 % des cas
+— pile ou face, rien à convertir. En **H4**, 53,1 % sur 4 921 cas, et le verdict
+bascule sur `EXECUTION`. **Travailler en H4, pas en H1.**
+
+## Passer en exécution réelle
+
+Rien ne part sans armement explicite (`dry_run=True` par défaut). Le plan est
+une **cible**, pas un flux d'ordres : on lit la position réelle et on n'envoie
+que l'écart. Rejouer un plan inchangé n'envoie rien.
+
+```bash
+python3 -m darwin.platforms --check paper      # lecture seule
+python3 -m darwin.platforms --check mt5
+```
+
+Les garde-fous bornent le plan sans le lire : taille par ordre, nombre d'ordres
+par cycle, exposition totale, fraîcheur du plan, arrêt d'urgence. **Les
+fermetures échappent toujours au plafond d'exposition** — sinon un compte trop
+exposé devient un piège.
+
+### Les quatre étapes avant d'engager du capital
+
+1. `--check` en lecture seule : connexion, compte, prix
+2. un cycle complet en `dry_run=True`, puis relire le journal
+3. compte de démonstration, taille minimale, quelques jours
+4. seulement ensuite, du capital réel
+
+Sauter une étape n'accélère rien : ça déplace la découverte du bug vers le
+moment où il coûte de l'argent.
+
 ## Ce qui n'est pas fait
 
-- **Aucune source de contexte branchée.** `context.py` évalue un texte que tu
-  lui donnes. Brancher un fil de nouvelles est un choix délibéré, pas un défaut
-  silencieux.
-- **Pas d'exécution live.** La boucle simule et alloue ; rien n'envoie d'ordre.
-  Le pont vers MT5 reste à écrire.
+- **Les adaptateurs ne sont pas éprouvés en réel.** MT5 et Binance n'ont jamais
+  tourné contre la vraie plateforme — ni terminal, ni compte, ni clé n'étaient
+  disponibles. `verified_live = False` le dit dans le code. La réconciliation et
+  les garde-fous, eux, sont testés contre `PaperBroker`.
+- **IQ Option n'est délibérément pas adapté.** Un pari à échéance fixe n'a pas de
+  position à réconcilier : « réduire de 3 % » n'existe pas. Voir
+  `BinaryOptionsNotSupported`.
 - **`MetaTrader5` est Windows-only.** Toute la boucle `darwin/` tourne sur
   Linux ; MT5 ne sert qu'au bout de la chaîne.
+- **Rien n'a encore atteint `LIVE`** sur ces données. C'est le comportement
+  correct : la sélection refuse de financer ce qui n'a pas tenu sur plusieurs
+  périodes.
