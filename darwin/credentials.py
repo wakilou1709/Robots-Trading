@@ -115,8 +115,41 @@ def _load_file(path: Path) -> Dict[str, Any]:
         raise CredentialsError(f"{path} est illisible : {type(exc).__name__}") from exc
 
 
+#: Interrupteur de la lecture du registre. Les tests le coupent ici, en
+#: plus de DARWIN_NO_KEY_AUTOLOAD : certains tests vident l'environnement
+#: (et donc la variable), et liraient alors les VRAIES cles du registre.
+REGISTRY_FALLBACK = True
+
+
+def windows_user_env(name: str) -> Optional[str]:
+    """
+    Lit une variable utilisateur Windows directement dans le registre.
+
+    Une variable ajoutee avec setx / les parametres Windows n'est vue que
+    des programmes lances APRES son ajout : un terminal, un IDE ou un
+    service deja ouverts la ratent. La lire dans HKCU\\Environment evite
+    de devoir tout relancer, sans recopier le secret sur disque.
+
+    Coupe par DARWIN_NO_KEY_AUTOLOAD (les tests l'activent : une suite de
+    tests ne doit jamais trouver de vrais identifiants).
+    """
+    if (os.name != "nt" or not REGISTRY_FALLBACK
+            or os.environ.get("DARWIN_NO_KEY_AUTOLOAD")):
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+            value, _ = winreg.QueryValueEx(key, name)
+    except OSError:
+        return None
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return None
+
+
 def _from_env(platform: str, key: str) -> Optional[str]:
-    return os.environ.get(f"{ENV_PREFIX}_{platform.upper()}_{key.upper()}")
+    name = f"{ENV_PREFIX}_{platform.upper()}_{key.upper()}"
+    return os.environ.get(name) or windows_user_env(name)
 
 
 def _as_bool(value: Any, default: bool) -> bool:
@@ -180,8 +213,9 @@ def load(platform: str, path: Optional[Path] = None) -> PlatformCredentials:
         raise CredentialsError(f"[{platform}] doit etre une section dans {file_path}")
 
     fields = {
-        "binance": ("api_key", "api_secret", "quote_asset"),
+        "binance": ("api_key", "api_secret", "quote_asset", "symbols"),
         "mt5": ("login", "password", "server", "path"),
+        "iqoption": ("email", "password", "assets"),
     }.get(platform, tuple(section))
 
     values: Dict[str, Any] = {}
@@ -225,7 +259,8 @@ def doctor(path: Optional[Path] = None) -> int:
 
     problems = 0
     for platform, required in (("binance", ("api_key", "api_secret")),
-                               ("mt5", ("login", "password", "server"))):
+                               ("mt5", ("login", "password", "server")),
+                               ("iqoption", ("email", "password"))):
         print(f"  [{platform}]")
         try:
             creds = load(platform, file_path)
@@ -263,6 +298,7 @@ TEMPLATE = """\
 # Les variables d'environnement priment sur ce fichier :
 #   DARWIN_BINANCE_API_KEY, DARWIN_BINANCE_API_SECRET, DARWIN_BINANCE_TESTNET
 #   DARWIN_MT5_LOGIN, DARWIN_MT5_PASSWORD, DARWIN_MT5_SERVER
+#   DARWIN_IQOPTION_EMAIL, DARWIN_IQOPTION_PASSWORD, DARWIN_IQOPTION_TESTNET
 
 [binance]
 # Cles du TESTNET (testnet.binance.vision) — distinctes des cles reelles.
@@ -271,6 +307,12 @@ TEMPLATE = """\
 api_key = ""
 api_secret = ""
 quote_asset = "USDT"
+# Paires que darwin a le droit de gerer, separees par des virgules.
+# Tout le reste du compte lui est invisible et n'est JAMAIS touche.
+# Ne detiens pas ces actifs a titre perso sur le meme compte : au
+# comptant, rien ne distingue « ton » BTC de celui de darwin.
+# Exemple : symbols = "BTCUSDT,ETHUSDT"
+symbols = ""
 testnet = true          # false engage de l'argent reel
 
 [mt5]
@@ -280,6 +322,16 @@ login = 0               # numero de compte de DEMONSTRATION
 password = ""
 server = ""             # ex. "MetaQuotes-Demo"
 testnet = true          # purement declaratif ici : c'est le compte qui decide
+
+[iqoption]
+# Preferer les variables d'environnement (setx) : ce fichier ne doit
+# JAMAIS entrer dans git. Un mot de passe commite dans un depot public
+# est lisible par tous, historique compris.
+email = ""
+password = ""
+# Paires sur lesquelles darwin peut parier. Exemple : assets = "EURUSD,GBPUSD"
+assets = ""
+testnet = true            # true = compte PRACTICE ; false = argent reel
 """
 
 

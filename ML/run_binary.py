@@ -79,16 +79,15 @@ def main():
         bridge = IQOptionBridge(config)
 
         # Connexion
-        email = config['connection']['email']
-        password = config['connection']['password']
+        from iqoption_bridge import _secret
+        email = _secret('DARWIN_IQOPTION_EMAIL')
+        password = _secret('DARWIN_IQOPTION_PASSWORD')
 
-        if email == "votre_email@example.com":
-            print("[ERREUR] Configurez vos identifiants IQ Option dans:")
-            print(f"         {config_path}")
-            print()
-            print("Modification requise:")
-            print('  email: "votre_email@example.com"')
-            print('  password: "votre_mot_de_passe"')
+        if not email or not password:
+            print("[ERREUR] Identifiants IQ Option absents. Dans PowerShell :")
+            print('  setx DARWIN_IQOPTION_EMAIL "ton_email"')
+            print('  setx DARWIN_IQOPTION_PASSWORD "ton_mot_de_passe"')
+            print("Jamais dans config/iqoption_config.yaml : ce fichier est dans git.")
             return
 
         if bridge.connect(email, password):

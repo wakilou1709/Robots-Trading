@@ -123,9 +123,9 @@ class ServerManager:
                         import yaml
                         with open(config_path) as f:
                             iq_config = yaml.safe_load(f)
-                        email = iq_config.get('connection', {}).get('email', '')
-                        if email == 'votre_email@example.com' or not email:
-                            warnings.append("IQ Option credentials not configured in config/iqoption_config.yaml")
+                        from iqoption_bridge import _secret
+                        if not _secret('DARWIN_IQOPTION_EMAIL'):
+                            warnings.append("IQ Option : setx DARWIN_IQOPTION_EMAIL / DARWIN_IQOPTION_PASSWORD")
                     except Exception as e:
                         warnings.append(f"Could not read IQ Option config: {e}")
 

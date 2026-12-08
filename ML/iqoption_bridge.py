@@ -40,6 +40,19 @@ except ImportError:
 
 import pandas as pd
 
+
+def _secret(name):
+    """Variable d'environnement, ou variable utilisateur Windows (setx)."""
+    value = os.environ.get(name)
+    if value:
+        return value
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        from darwin.credentials import windows_user_env
+        return windows_user_env(name)
+    except Exception:
+        return None
+
 # ML Server config
 ML_SERVER_HOST = '127.0.0.1'
 ML_SERVER_PORT = 5558
@@ -143,11 +156,13 @@ class IQOptionBridge:
             logger.error("iqoptionapi non installe!")
             return False
 
-        email = email or self.config.get('connection', {}).get('email')
-        password = password or self.config.get('connection', {}).get('password')
+        # Les identifiants viennent de l'environnement (setx), plus du YAML :
+        # ce fichier est suivi par git, et le depot est public.
+        email = email or _secret('DARWIN_IQOPTION_EMAIL')             or self.config.get('connection', {}).get('email')
+        password = password or _secret('DARWIN_IQOPTION_PASSWORD')             or self.config.get('connection', {}).get('password')
 
         if not email or not password:
-            logger.error("Email ou mot de passe manquant dans config/iqoption_config.yaml")
+            logger.error("Identifiants manquants : setx DARWIN_IQOPTION_EMAIL et DARWIN_IQOPTION_PASSWORD")
             return False
 
         logger.info(f"Connexion a IQ Option ({email})...")

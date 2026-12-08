@@ -17,7 +17,7 @@ def test_newsapi():
     try:
         import requests
 
-        api_key = "73f99cb92d394f36831e64036ae08fb7"
+        api_key = os.environ.get("NEWSAPI_KEY", "")  # ancienne cle retiree : elle etait publique
         url = f"https://newsapi.org/v2/everything?q=forex&pageSize=5&apiKey={api_key}"
 
         response = requests.get(url, timeout=10)
@@ -54,7 +54,7 @@ def test_fred():
     try:
         from fredapi import Fred
 
-        api_key = "691315fc740e6c98f2fe42e40a5d3873"
+        api_key = os.environ.get("FRED_API_KEY", "")  # ancienne cle retiree : elle etait publique
         fred = Fred(api_key=api_key)
 
         # Test: Get Fed Funds Rate

@@ -23,13 +23,14 @@ def test_connection():
     with open(config_path, 'r', encoding='utf-8') as f:
         config = yaml.safe_load(f)
 
-    email = config.get('connection', {}).get('email', '')
-    password = config.get('connection', {}).get('password', '')
+    from iqoption_bridge import _secret
+    email = _secret('DARWIN_IQOPTION_EMAIL') or ''
+    password = _secret('DARWIN_IQOPTION_PASSWORD') or ''
     mode = config.get('connection', {}).get('mode', 'PRACTICE')
 
     print(f"1. Configuration:")
-    print(f"   Email: {email}")
-    print(f"   Password: {'*' * len(password)}")
+    print(f"   Email: {'configure' if email else 'ABSENT (setx DARWIN_IQOPTION_EMAIL)'}")
+    print(f"   Password: {'configure' if password else 'ABSENT (setx DARWIN_IQOPTION_PASSWORD)'}")
     print(f"   Mode: {mode}")
     print()
 
@@ -39,8 +40,10 @@ def test_connection():
         print("2. Module iqoptionapi: Installe")
     except ImportError:
         print("2. Module iqoptionapi: Non installe")
-        print("   Installation en cours...")
-        os.system(f"{sys.executable} -m pip install iqoptionapi")
+        # Pas d'installation automatique : cette bibliotheque non officielle
+        # recoit ton mot de passe. On l'installe en connaissance de cause.
+        print("   Installer a la main, depuis une source verifiee.")
+        return False
         try:
             from iqoptionapi.stable_api import IQ_Option
             print("   Installation reussie!")

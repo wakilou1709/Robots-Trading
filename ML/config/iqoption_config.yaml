@@ -6,8 +6,8 @@
 
 # Connexion IQ Option
 connection:
-  email: "wakiloud@gmail.com"
-  password: "@Dawakloo1987"
+  email: ""  # NE PAS REMPLIR : setx DARWIN_IQOPTION_EMAIL "..."
+  password: ""  # NE PAS REMPLIR : setx DARWIN_IQOPTION_PASSWORD "..."
   mode: "PRACTICE"  # PRACTICE ou REAL
 
 # Assets (ML models available for these 5 forex pairs)
