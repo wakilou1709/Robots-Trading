@@ -458,7 +458,8 @@ def _trade(args: argparse.Namespace, broker: Broker) -> int:
     protection = protection_for(plan, stances, targets)
     # Testnet : prix fictifs. Les niveaux sont ramenes a l'echelle du courtier.
     from darwin.live_signals import rescale_protection
-    protection = rescale_protection(protection, stances, broker.price_of)
+    # A l'echelle des barres (yens sur GBPJPY), pas en devise du compte.
+    protection = rescale_protection(protection, stances, broker.market_price)
     for symbol, target in targets.items():
         print(f"  cible : {symbol} {target:+.2%} du capital")
 

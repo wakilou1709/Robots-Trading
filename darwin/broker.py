@@ -240,7 +240,15 @@ class Broker(ABC):
 
     @abstractmethod
     def price_of(self, symbol: str) -> float:
-        """Dernier prix connu. 0.0 si indisponible."""
+        """Dernier prix d'une unite, EN DEVISE DU COMPTE. 0.0 si indisponible."""
+
+    def market_price(self, symbol: str) -> float:
+        """
+        Dernier prix dans la devise de cotation : l'echelle des barres et
+        des stops. Identique a price_of quand la paire est cotee dans la
+        devise du compte ; MT5 le distingue pour les croisees (GBPJPY).
+        """
+        return self.price_of(symbol)
 
     @abstractmethod
     def submit(self, intent: OrderIntent) -> ExecutionResult:

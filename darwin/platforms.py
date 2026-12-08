@@ -172,6 +172,13 @@ class MT5Broker(Broker):
         for row in (self._mt5.positions_get() or []):
             if int(getattr(row, "magic", 0)) != self.magic:
                 continue
+            rate = self._quote_to_account(row.symbol)
+            if rate <= 0:
+                # Une position qu'on ne sait pas valoriser fausserait toute
+                # l'exposition : mieux vaut ne rien lire que lire faux.
+                raise PlatformUnavailable(
+                    f"position {row.symbol} impossible a valoriser en "
+                    f"{info.currency} : aucun taux de conversion fiable")
             positions.append(Position(
                 symbol=row.symbol,
                 # MT5 : 0 = achat, 1 = vente.
@@ -180,8 +187,11 @@ class MT5Broker(Broker):
                 # = 18 000 EUR. Lu tel quel, 0.18 « unite » faisait croire
                 # a une position nulle, et darwin rachetait a chaque cycle.
                 quantity=float(row.volume) * self._contract_size(row.symbol),
-                entry_price=float(row.price_open),
-                current_price=float(row.price_current),
+                # En devise du compte : l'exposition se compare au capital.
+                # Le taux du moment sert aussi pour l'entree -- l'entree ne
+                # sert qu'a valoriser une position sans prix courant.
+                entry_price=float(row.price_open) * rate,
+                current_price=float(row.price_current) * rate,
             ))
 
         return AccountSnapshot(equity=float(info.equity),
@@ -198,35 +208,91 @@ class MT5Broker(Broker):
                 f"convertir lots et unites sans risquer un ordre aberrant")
         return size
 
-    def _quoted_in_account_currency(self, symbol: str) -> bool:
-        """
-        darwin mesure une position en quantite x prix, et la compare au
-        capital. Ce n'est juste que si le prix est exprime dans la devise
-        du compte : sur USDJPY (cote en yens) pour un compte en dollars,
-        l'exposition serait surestimee d'un facteur ~150.
-        """
-        info = self._mt5.symbol_info(symbol)
-        account = self._mt5.account_info()
-        if info is None or account is None:
-            return False
-        return str(getattr(info, "currency_profit", "")) == str(account.currency)
+    #: Ecart toleree entre les deux mesures du taux de conversion.
+    CONVERSION_TOLERANCE = 0.05
 
-    def price_of(self, symbol: str) -> float:
-        if not self._quoted_in_account_currency(symbol):
-            logger.warning("%s n'est pas cote dans la devise du compte : "
-                           "ignore par darwin", symbol)
-            return 0.0
+    def _mid(self, symbol: str) -> float:
+        """Milieu bid/ask dans la devise de cotation. 0.0 si indisponible."""
         tick = self._mt5.symbol_info_tick(symbol)
         if tick is None:
             # Le symbole peut exister sans etre visible dans l'Observateur
             # de marche ; sans cela, aucun prix ne remonte.
             if not self._mt5.symbol_select(symbol, True):
-                logger.warning("symbole %s introuvable chez le courtier", symbol)
                 return 0.0
             tick = self._mt5.symbol_info_tick(symbol)
-        if tick is None:
+        if tick is None or tick.bid <= 0 or tick.ask <= 0:
             return 0.0
         return float((tick.bid + tick.ask) / 2.0)
+
+    def _quote_to_account(self, symbol: str) -> float:
+        """
+        Valeur, en devise du compte, d'une unite de la devise de cotation.
+
+        darwin mesure une position en quantite x prix et la compare au
+        capital. Sur GBPJPY (cote en yens) pour un compte en dollars, le
+        prix brut surestimerait l'exposition d'un facteur ~160 : on le
+        convertit.
+
+        Deux mesures independantes doivent concorder :
+          - la paire de conversion (USDJPY -> 1/160.6 ; GBPUSD -> 1.30)
+          - la valeur du tick que MT5 calcule lui-meme
+        Sans paire, ou si elles divergent de plus de 5 %, rend 0.0 : le
+        symbole n'est pas trade plutot que mal dimensionne.
+        """
+        info = self._mt5.symbol_info(symbol)
+        account = self._mt5.account_info()
+        if info is None or account is None:
+            return 0.0
+        quote = str(getattr(info, "currency_profit", ""))
+        home = str(account.currency)
+        if not quote:
+            return 0.0
+        if quote == home:
+            return 1.0
+
+        # Meme suffixe que le symbole trade (GBPJPY.m -> USDJPY.m).
+        base = str(getattr(info, "currency_base", ""))
+        suffix = symbol[len(base + quote):] if symbol.startswith(base + quote) else ""
+
+        by_pair = 0.0
+        for pair, invert in ((quote + home + suffix, False),
+                             (home + quote + suffix, True)):
+            mid = self._mid(pair)
+            if mid > 0:
+                by_pair = 1.0 / mid if invert else mid
+                break
+
+        tick_value = float(getattr(info, "trade_tick_value", 0) or 0)
+        tick_size = float(getattr(info, "trade_tick_size", 0) or 0)
+        contract = float(getattr(info, "trade_contract_size", 0) or 0)
+        by_tick = (tick_value / (tick_size * contract)
+                   if tick_value > 0 and tick_size > 0 and contract > 0 else 0.0)
+
+        if by_pair <= 0:
+            logger.warning("%s : aucune paire pour convertir %s en %s",
+                           symbol, quote, home)
+            return 0.0
+        if by_tick > 0 and abs(by_pair / by_tick - 1) > self.CONVERSION_TOLERANCE:
+            logger.warning("%s : taux %s->%s incoherent (paire %.6g, tick %.6g)",
+                           symbol, quote, home, by_pair, by_tick)
+            return 0.0
+        return by_pair
+
+    def market_price(self, symbol: str) -> float:
+        """Prix dans la devise de cotation, a l'echelle des barres et des stops."""
+        mid = self._mid(symbol)
+        if mid <= 0:
+            logger.warning("symbole %s introuvable chez le courtier", symbol)
+        return mid
+
+    def price_of(self, symbol: str) -> float:
+        """Prix d'une unite, en devise du compte : sert a dimensionner."""
+        rate = self._quote_to_account(symbol)
+        if rate <= 0:
+            logger.warning("%s : impossible a convertir dans la devise du "
+                           "compte, ignore par darwin", symbol)
+            return 0.0
+        return self.market_price(symbol) * rate
 
     def server_clock(self, symbol: str) -> Optional[float]:
         """
@@ -317,10 +383,10 @@ class MT5Broker(Broker):
 
     def submit(self, intent: OrderIntent) -> ExecutionResult:
         mt5 = self._mt5
-        if not self._quoted_in_account_currency(intent.symbol):
+        if self._quote_to_account(intent.symbol) <= 0:
             return ExecutionResult(intent, rejected_by=RejectionReason.UNMANAGED_SYMBOL,
-                                   detail=f"{intent.symbol} n'est pas cote dans la "
-                                          f"devise du compte")
+                                   detail=f"{intent.symbol} : aucun taux fiable vers "
+                                          f"la devise du compte")
         try:
             contract = self._contract_size(intent.symbol)
         except PlatformUnavailable as exc:
