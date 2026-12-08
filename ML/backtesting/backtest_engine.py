@@ -85,8 +85,23 @@ SYMBOL_COSTS = {
     'XAGUSD': {'spread_pips': 5.0, 'commission_per_lot': 10.0, 'slippage_pips': 2.0, 'pip_size': 0.01, 'pip_value_usd': 50.0},
     'US500': {'spread_pips': 0.5, 'commission_per_lot': 5.0, 'slippage_pips': 0.3, 'pip_size': 0.01, 'pip_value_usd': 10.0},
     'BTCUSD': {'spread_pips': 50.0, 'commission_per_lot': 0.0, 'slippage_pips': 20.0, 'pip_size': 1.0, 'pip_value_usd': 1.0},
-    'BTCUSDT': {'spread_pips': 50.0, 'commission_per_lot': 0.0, 'slippage_pips': 20.0, 'pip_size': 1.0, 'pip_value_usd': 1.0},
-    'ETHUSDT': {'spread_pips': 3.0, 'commission_per_lot': 0.0, 'slippage_pips': 2.0, 'pip_size': 0.10, 'pip_value_usd': 1.0},
+    # Crypto au comptant (Binance spot). Trois differences avec le forex :
+    #  - commission_pct : 0,1 % du notionnel PAR COTE (frais Binance spot).
+    #    Un montant fixe par lot n'a pas de sens quand le BTC passe de 30 000
+    #    a 100 000 $ ; sans ces frais, des strategies perdantes passaient
+    #    pour gagnantes.
+    #  - max_leverage 1 : au comptant on n'engage pas plus que son capital.
+    #  - units_per_lot : unites de la crypto dans un « lot » du moteur.
+    # pip_value_usd = pip_size x units_per_lot (ETH valait 1.0 au lieu de
+    # 0.10 : chaque gain et perte etait gonfle d'un facteur 10).
+    'BTCUSDT': {'spread_pips': 50.0, 'commission_per_lot': 0.0, 'slippage_pips': 20.0, 'pip_size': 1.0, 'pip_value_usd': 1.0,
+                'commission_pct': 0.001, 'max_leverage': 1.0, 'units_per_lot': 1.0},
+    'ETHUSDT': {'spread_pips': 3.0, 'commission_per_lot': 0.0, 'slippage_pips': 2.0, 'pip_size': 0.10, 'pip_value_usd': 0.10,
+                'commission_pct': 0.001, 'max_leverage': 1.0, 'units_per_lot': 1.0},
+    'SOLUSDT': {'spread_pips': 2.0, 'commission_per_lot': 0.0, 'slippage_pips': 2.0, 'pip_size': 0.01, 'pip_value_usd': 0.10,
+                'commission_pct': 0.001, 'max_leverage': 1.0, 'units_per_lot': 10.0},
+    'BNBUSDT': {'spread_pips': 2.0, 'commission_per_lot': 0.0, 'slippage_pips': 2.0, 'pip_size': 0.10, 'pip_value_usd': 0.10,
+                'commission_pct': 0.001, 'max_leverage': 1.0, 'units_per_lot': 1.0},
 }
 
 
@@ -225,6 +240,9 @@ class BacktestEngine:
         self.equity_history: List[Tuple[datetime, float]] = []
         self.daily_pnl: Dict[str, float] = {}
         self.pip_value_usd: float = 10.0  # default, overridden in run()
+        self.commission_pct: float = 0.0     # par cote, sur le notionnel
+        self.units_per_lot: float = 1.0
+        self.max_leverage: Optional[float] = None
 
     def run(self, df: pd.DataFrame,
             signals: pd.DataFrame,
@@ -265,6 +283,9 @@ class BacktestEngine:
         # Get pip size and pip value from symbol config (falls back to forex defaults)
         pip_value = symbol_costs.get('pip_size', 0.0001 if 'JPY' not in symbol else 0.01)
         self.pip_value_usd = symbol_costs.get('pip_value_usd', 10.0)
+        self.commission_pct = symbol_costs.get('commission_pct', 0.0)
+        self.units_per_lot = symbol_costs.get('units_per_lot', 1.0)
+        self.max_leverage = symbol_costs.get('max_leverage')
 
         logger.info(f"Running backtest on {len(df)} bars...")
 
@@ -363,6 +384,13 @@ class BacktestEngine:
 
         sl_pips = abs(entry_price - stop_loss) / pip_value
         size = self._calculate_position_size(risk_amount, sl_pips)
+
+        # Au comptant, le notionnel ne depasse pas le capital.
+        if self.max_leverage:
+            notional_per_lot = entry_price * self.units_per_lot
+            if notional_per_lot > 0:
+                cap = self.equity * self.max_leverage / notional_per_lot
+                size = min(size, int(cap * 100) / 100)
 
         if size < self.config.min_lot_size:
             return  # Position too small
@@ -510,6 +538,7 @@ class BacktestEngine:
 
         # Subtract commission
         commission = self.config.commission_per_lot * pos.size
+        commission += self._pct_commission(pos.entry_price, exit_price, pos.size)
         pnl -= commission
 
         # Slippage cost for reporting (use actual dynamic slippage)
@@ -564,6 +593,7 @@ class BacktestEngine:
         # Calculate monetary P&L for partial size
         pnl = pnl_pips * self.pip_value_usd * close_size
         commission = self.config.commission_per_lot * close_size
+        commission += self._pct_commission(pos.entry_price, exit_price, close_size)
         pnl -= commission
         slippage_cost = (slippage / pip_value) * self.pip_value_usd * close_size
 
@@ -593,6 +623,12 @@ class BacktestEngine:
         # Reduce position size
         pos.size = remaining
         pos.partial_tp_taken = True
+
+    def _pct_commission(self, entry_price: float, exit_price: float, size: float) -> float:
+        """Frais proportionnels, a l'entree ET a la sortie."""
+        if not self.commission_pct:
+            return 0.0
+        return self.commission_pct * (abs(entry_price) + abs(exit_price)) * size * self.units_per_lot
 
     def _calculate_position_size(self, risk_amount: float, sl_pips: float) -> float:
         """Calculate position size based on risk."""

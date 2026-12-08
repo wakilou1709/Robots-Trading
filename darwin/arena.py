@@ -48,6 +48,22 @@ logger = logging.getLogger(__name__)
 
 DATA_ROOT = _ROOT / "ML" / "data" / "training"
 
+#: Paires au comptant : on n'y vend pas a decouvert. Une strategie qui y
+#: gagne en vendant gagnerait en simulation ce qu'elle ne pourra jamais
+#: faire en reel -- l'arene et le direct doivent donc jouer la meme regle.
+LONG_ONLY_QUOTES = ("USDT", "USDC", "FDUSD", "BUSD")
+
+
+def is_long_only(symbol: str) -> bool:
+    return symbol.upper().endswith(LONG_ONLY_QUOTES)
+
+
+def long_only_signals(signals: pd.DataFrame) -> pd.DataFrame:
+    """Les signaux de vente deviennent des attentes (0 -> 1)."""
+    out = signals.copy()
+    out["direction"] = out["direction"].where(out["direction"] != 0, 1)
+    return out
+
 
 def rolling_worlds(base: WorldSpec, count: int,
                    overlap: float = 0.0) -> List[WorldSpec]:
@@ -411,6 +427,8 @@ class Arena:
                 f"{self.world.symbol} {self.world.timeframe}")
 
         signals = self.signals_source.build(df)
+        if is_long_only(self.world.symbol):
+            signals = long_only_signals(signals)
 
         missing = {"direction", "quality", "regime"} - set(signals.columns)
         if missing:
