@@ -230,6 +230,9 @@ def run(symbol: str = "EURUSD",
         t0 = time.time()
         evaluations: Dict[str, Evaluation] = {}
         stages_before = {r.strategy_id: r.stage for r in factory.population}
+        # Garde les objets : une strategie retiree peut avoir quitte la
+        # population au repeuplement, mais son passage doit etre consigne.
+        records_before = {r.strategy_id: r for r in factory.population}
         for record in factory.population:
             ev = arena.evaluate(record.genome)
             evaluations[record.genome.genome_id] = ev
@@ -244,17 +247,26 @@ def run(symbol: str = "EURUSD",
         print(f"  {verdict_colour}meilleure fitness {report.best_fitness:+.4f}  "
               f"vs  temoin {report.control_fitness:+.4f}{RESET}")
 
-        for sid, stage, reason in report.promotions:
-            print(f"    {GREEN}↑{RESET} {sid} → {stage} : {reason}")
-            rec = next((r for r in factory.population if r.strategy_id == sid), None)
-            if rec:
+        # Chaque changement de stage est consigne, descentes comprises :
+        # un journal qui ne garde que les montees montre des « paper ->
+        # live » a repetition sans les retours entre deux, et le detecteur
+        # de derive y lit -- a raison -- un etat incoherent.
+        def _consign(sid: str, after: LifecycleStage, reason: str) -> None:
+            rec = records_before.get(sid)
+            if rec is not None:
                 journal.stage_changed(
                     rec, stages_before.get(sid, LifecycleStage.CANDIDATE),
-                    rec.stage, reason)
+                    after, reason)
+
+        for sid, stage, reason in report.promotions:
+            print(f"    {GREEN}↑{RESET} {sid} → {stage} : {reason}")
+            _consign(sid, LifecycleStage(stage), reason)
         for sid, stage, reason in report.demotions:
             print(f"    {YELLOW}↓{RESET} {sid} → {stage} : {reason}")
+            _consign(sid, LifecycleStage(stage), reason)
         for sid, reason in report.retirements:
             print(f"    {RED}✕{RESET} {sid} retiree : {reason}")
+            _consign(sid, LifecycleStage.RETIRED, reason)
 
         _report_live_audit(report.live_audit, journal)
 
