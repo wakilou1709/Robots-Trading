@@ -26,14 +26,15 @@ from __future__ import annotations
 import json
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Optional, Sequence
 
 from darwin.contracts import MarketRegime, RegimeReading
+from darwin.llm_config import effort_for, model_for
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = model_for("context")
 
 #: Plancher de l'ajustement : meme face au pire contexte imaginable, on
 #: ne descend pas en dessous de 10 % du budget d'exposition calcule.
@@ -51,14 +52,13 @@ MAX_MULTIPLIER = 1.0
 #: source serieuse, peut relayer un texte trompeur -- et une depeche
 #: euphorique sur un site reputable reste une depeche euphorique.
 #: La liste reduit le bruit ; le clamp empeche les degats.
+#:
+#: reuters.com, apnews.com, ft.com, wsj.com et marketwatch.com en sont
+#: absents : ils bloquent l'outil de recherche d'Anthropic, et l'API
+#: rejette alors TOUTE la requete (400), pas seulement ces domaines.
 DEFAULT_SOURCES: tuple[str, ...] = (
-    "reuters.com",
-    "apnews.com",
     "bloomberg.com",
-    "ft.com",
-    "wsj.com",
     "cnbc.com",
-    "marketwatch.com",
     "investing.com",
     "forexfactory.com",
     "tradingeconomics.com",
@@ -161,7 +161,7 @@ class ContextAssessment:
         # signalee : le modele a conclu sur ses seuls souvenirs.
         unsourced = (" [aucune source consultee]"
                      if self.searched == 0 and self.model else "")
-        return (f"Exposition reduite a {self.multiplier:.0%} du budget "
+        return (f"Exposition reduite a {self.multiplier:.0%} de ce que le regime permettrait "
                 f"(severite « {self.severity} » : {drivers}).{unsourced} "
                 f"{self.reasoning}")
 
@@ -201,25 +201,27 @@ def apply_to_reading(reading: RegimeReading,
     """
     Repercute l'ajustement sur la lecture de regime.
 
-    L'ajustement passe par la CONFIANCE, pas par l'etiquette de regime.
-    Le regime est une mesure de prix : un modele de langage n'a pas a le
-    reecrire. La confiance, elle, dit « a quel point on est sur de soi »,
-    et le cerveau en tire deja une exposition reduite. Le contexte entre
-    donc par la porte prevue pour le doute.
+    L'ajustement passe par `exposure_multiplier`, que le cerveau applique
+    tel quel au budget. Ni l'etiquette de regime ni la confiance ne sont
+    touchees : ce sont des mesures de prix, un modele de langage n'a pas
+    a les reecrire.
+
+    Pourquoi pas la confiance (l'ancienne porte) : le cerveau calcule
+    budget x (0.5 + 0.5 x confiance). Un multiplicateur de 0.40 passe par
+    la confiance ne retirait donc qu'environ un tiers du budget, et meme
+    0.10 n'en retirait pas la moitie -- l'alerte annoncait une reduction
+    que l'allocation n'appliquait pas.
+
+    Les reductions se cumulent (contexte puis derive) : 0.5 x 0.4 = 0.2.
     """
     if not assessment.changes_anything:
         return reading
 
     note = reading.notes
     extra = f" Contexte : {assessment.summary_fr()}"
-    return RegimeReading(
-        regime=reading.regime,
-        confidence=round(reading.confidence * assessment.multiplier, 4),
-        realized_vol=reading.realized_vol,
-        vol_percentile=reading.vol_percentile,
-        trend_strength=reading.trend_strength,
-        mean_correlation=reading.mean_correlation,
-        observed_at=reading.observed_at,
+    return replace(
+        reading,
+        exposure_multiplier=round(reading.exposure_multiplier * assessment.multiplier, 4),
         notes=(note + extra).strip(),
     )
 
@@ -235,12 +237,12 @@ class ContextAnalyst:
     cause, pas un defaut silencieux.
     """
 
-    def __init__(self, model: str = DEFAULT_MODEL,
-                 effort: str = "low",
-                 max_tokens: int = 1000,
+    def __init__(self, model: str | None = None,
+                 effort: str | None = None,
+                 max_tokens: int = 16000,
                  max_context_chars: int = 12_000):
-        self.model = model
-        self.effort = effort
+        self.model = model or model_for("context")
+        self.effort = effort or effort_for("context", fallback="low")
         self.max_tokens = max_tokens
         self.max_context_chars = max_context_chars
 

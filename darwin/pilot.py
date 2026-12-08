@@ -51,10 +51,11 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from darwin.broker import AccountSnapshot, OrderIntent, RejectionReason
 from darwin.contracts import Allocation, RegimeReading
+from darwin.llm_config import effort_for, model_for
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = model_for("pilot")
 
 #: Facteur plancher. En dessous, l'ordre ne vaut plus ses frais : le
 #: rejeter franchement vaut mieux qu'en laisser une miette.
@@ -251,12 +252,12 @@ class Pilot:
     dont les garde-fous arithmetiques tiennent deja.
     """
 
-    def __init__(self, model: str = DEFAULT_MODEL,
-                 effort: str = "low",
-                 max_tokens: int = 2000,
+    def __init__(self, model: str | None = None,
+                 effort: str | None = None,
+                 max_tokens: int = 16000,
                  journal_lines: int = 15):
-        self.model = model
-        self.effort = effort
+        self.model = model or model_for("pilot")
+        self.effort = effort or effort_for("pilot", fallback="low")
         self.max_tokens = max_tokens
         self.journal_lines = journal_lines
 

@@ -26,7 +26,7 @@ from __future__ import annotations
 import logging
 import random
 from dataclasses import dataclass, field
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from darwin.contracts import (
     Evaluation,
@@ -37,6 +37,16 @@ from darwin.contracts import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: Un verdict decide pour une strategie : (record, verdict, raison).
+Decision = Tuple[StrategyRecord, Verdict, str]
+
+#: Garde-fou optionnel appele sur toutes les decisions d'une generation
+#: avant qu'elles soient appliquees. Il rend les decisions (eventuellement
+#: adoucies) et un objet d'audit pour le rapport. Contrat : il ne peut
+#: que FREINER -- transformer un PROMOTE en HOLD -- jamais l'inverse.
+#: Exemple : strategy_reviewer.filter_promotions_for_live.
+PromotionGate = Callable[[Sequence[Decision]], Tuple[Sequence[Decision], Any]]
 
 
 @dataclass
@@ -86,6 +96,9 @@ class GenerationReport:
     best_fitness: float = 0.0
     control_fitness: float = 0.0
     diversity: float = 0.0
+    #: Ce qu'a rendu le garde-fou de promotion (ReviewBatch du
+    #: strategy_reviewer), None si aucun garde-fou n'est branche.
+    live_audit: Optional[Any] = None
 
     @property
     def evolution_earned_its_keep(self) -> bool:
@@ -112,9 +125,11 @@ class Factory:
 
     def __init__(self, symbol: str,
                  settings: Optional[EvolutionSettings] = None,
-                 seed: int = 42):
+                 seed: int = 42,
+                 promotion_gate: Optional[PromotionGate] = None):
         self.symbol = symbol
         self.settings = settings or EvolutionSettings()
+        self.promotion_gate = promotion_gate
         self.rng = random.Random(seed)
         self.population: List[StrategyRecord] = []
         self.generation = 0
@@ -249,9 +264,22 @@ class Factory:
         Le temoin est juge comme les autres mais jamais retire : c'est la
         reference, elle doit rester comparable meme quand elle est
         mauvaise.
+
+        Si un garde-fou de promotion est branche, il voit toutes les
+        decisions avant leur application et peut changer un PROMOTE en
+        HOLD. Rien d'autre : toute autre modification qu'il rendrait est
+        ignoree ici, pour que la regle « le modele ne peut que freiner »
+        ne repose pas sur la bonne foi du garde-fou.
         """
+        decisions: List[Decision] = []
         for record in self.population:
             verdict, reason = self.judge(record)
+            decisions.append((record, verdict, reason))
+
+        if self.promotion_gate is not None:
+            decisions = self._through_gate(decisions, report)
+
+        for record, verdict, reason in decisions:
             before = record.stage
 
             if verdict in (Verdict.DEMOTE, Verdict.RETIRE):
@@ -283,6 +311,34 @@ class Factory:
                 report.demotions.append((record.strategy_id, after.value, reason))
 
         return report
+
+    def _through_gate(self, decisions: List[Decision],
+                      report: GenerationReport) -> List[Decision]:
+        """
+        Passe les decisions au garde-fou et ne retient que ses freinages.
+
+        Un garde-fou qui leve une exception ne bloque pas la boucle : les
+        decisions du systeme s'appliquent telles quelles, comme si aucun
+        garde-fou n'etait branche.
+        """
+        try:
+            gated, audit = self.promotion_gate(decisions)
+        except Exception as exc:                      # noqa: BLE001
+            logger.warning("garde-fou de promotion en echec : %s", exc)
+            return decisions
+        report.live_audit = audit
+
+        proposed = {rec.strategy_id: (verdict, reason)
+                    for rec, verdict, reason in gated}
+        result: List[Decision] = []
+        for record, verdict, reason in decisions:
+            new_verdict, new_reason = proposed.get(record.strategy_id,
+                                                   (verdict, reason))
+            if verdict is Verdict.PROMOTE and new_verdict is Verdict.HOLD:
+                result.append((record, Verdict.HOLD, new_reason))
+            else:
+                result.append((record, verdict, reason))
+        return result
 
     # -- reproduction ------------------------------------------------------
 

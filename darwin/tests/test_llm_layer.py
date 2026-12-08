@@ -185,30 +185,61 @@ class TestAssessmentParsing(unittest.TestCase):
 
 
 class TestApplyingContext(unittest.TestCase):
-    def test_context_enters_through_confidence_not_regime(self):
+    def test_context_enters_through_the_multiplier_not_the_measures(self):
         """
-        Le regime est une mesure de prix : un modele de langage n'a pas
-        a le reecrire. Il n'agit que sur la confiance, par laquelle le
-        cerveau reduit deja l'exposition.
+        Regime et confiance sont des mesures de prix : un modele de
+        langage n'a pas a les reecrire. Il n'agit que sur le
+        multiplicateur d'exposition.
         """
         before = reading(0.8)
         after = apply_to_reading(before, ContextAssessment(multiplier=0.5))
         self.assertIs(after.regime, before.regime)
-        self.assertAlmostEqual(after.confidence, 0.4)
+        self.assertEqual(after.confidence, before.confidence)
+        self.assertAlmostEqual(after.exposure_multiplier, 0.5)
         self.assertEqual(after.realized_vol, before.realized_vol)
         self.assertEqual(after.vol_percentile, before.vol_percentile)
+
+    def test_the_announced_reduction_is_the_applied_reduction(self):
+        """
+        Le defaut corrige : passe par la confiance, « exposition a 40 % »
+        ne retirait qu'environ un tiers du budget. Le budget doit etre
+        exactement multiplie par ce qui est annonce.
+        """
+        from darwin.brain import Brain, RiskPolicy
+        brain = Brain(RiskPolicy(), 100_000.0)
+        plain = reading(0.46)
+        for multiplier in (0.1, 0.4, 0.7):
+            damped = apply_to_reading(plain, ContextAssessment(multiplier=multiplier))
+            self.assertAlmostEqual(brain.exposure_budget(damped),
+                                   brain.exposure_budget(plain) * multiplier,
+                                   places=3)
+
+    def test_reductions_compound(self):
+        """Contexte puis derive : les deux freins s'ajoutent."""
+        once = apply_to_reading(reading(), ContextAssessment(multiplier=0.5))
+        twice = apply_to_reading(once, ContextAssessment(multiplier=0.4))
+        self.assertAlmostEqual(twice.exposure_multiplier, 0.2)
+
+    def test_an_out_of_range_multiplier_cannot_inflate_the_budget(self):
+        from dataclasses import replace
+        from darwin.brain import Brain, RiskPolicy
+        brain = Brain(RiskPolicy(), 100_000.0)
+        plain = reading(0.9)
+        forged = replace(plain, exposure_multiplier=5.0)
+        self.assertEqual(brain.exposure_budget(forged), brain.exposure_budget(plain))
 
     def test_a_neutral_assessment_leaves_the_reading_untouched(self):
         before = reading(0.8)
         after = apply_to_reading(before, ContextAssessment(multiplier=1.0))
         self.assertIs(after, before)
 
-    def test_confidence_never_grows(self):
+    def test_exposure_never_grows(self):
         for multiplier in (0.1, 0.3, 0.55, 0.9, 1.0):
             before = reading(0.7)
             after = apply_to_reading(before, ContextAssessment(multiplier=multiplier))
-            self.assertLessEqual(after.confidence, before.confidence + 1e-9,
-                                 f"le contexte a augmente la confiance ({multiplier})")
+            self.assertLessEqual(after.exposure_multiplier,
+                                 before.exposure_multiplier + 1e-9,
+                                 f"le contexte a augmente l'exposition ({multiplier})")
 
     def test_the_adjustment_is_recorded_in_the_notes(self):
         after = apply_to_reading(
@@ -217,7 +248,7 @@ class TestApplyingContext(unittest.TestCase):
         self.assertIn("Contexte", after.notes)
         self.assertIn("lecture de reference", after.notes)
 
-    def test_lower_confidence_lowers_the_exposure_budget(self):
+    def test_a_reduction_lowers_the_exposure_budget(self):
         """Verifie que la reduction atteint vraiment l'allocation."""
         from darwin.brain import Brain, RiskPolicy
         brain = Brain(RiskPolicy(), 100_000.0)

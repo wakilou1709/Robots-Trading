@@ -31,12 +31,13 @@ from typing import List, Optional
 
 from darwin.contracts import EventType, JournalEntry
 from darwin.journal import Journal
+from darwin.llm_config import effort_for, model_for
 
 logger = logging.getLogger(__name__)
 
-#: Le modele par defaut. La reference du SDK recommande Opus 5.5 ;
-#: la profondeur se regle par `effort`, pas par un budget de jetons.
-DEFAULT_MODEL = "claude-opus-5-5"
+#: Le modele par defaut vient de llm_config.
+#: La profondeur se regle par `effort`, pas par un budget de jetons.
+DEFAULT_MODEL = model_for("narrator")
 
 SYSTEM_PROMPT = """\
 Tu es l'analyste d'un systeme de trading automatise appele darwin.
@@ -88,12 +89,12 @@ class Narrator:
     service externe.
     """
 
-    def __init__(self, model: str = DEFAULT_MODEL,
-                 effort: str = "medium",
-                 max_tokens: int = 2000,
+    def __init__(self, model: str | None = None,
+                 effort: str | None = None,
+                 max_tokens: int = 16000,
                  max_entries: int = 120):
-        self.model = model
-        self.effort = effort
+        self.model = model or model_for("narrator")
+        self.effort = effort or effort_for("narrator", fallback="medium")
         self.max_tokens = max_tokens
         self.max_entries = max_entries
 
