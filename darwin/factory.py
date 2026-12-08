@@ -324,8 +324,15 @@ class Factory:
         try:
             gated, audit = self.promotion_gate(decisions)
         except Exception as exc:                      # noqa: BLE001
+            # La boucle continue, mais un garde-fou en panne ne laisse
+            # passer personne en LIVE : seules ces promotions-la attendent.
             logger.warning("garde-fou de promotion en echec : %s", exc)
-            return decisions
+            return [(record, Verdict.HOLD,
+                     f"{reason} [garde-fou en echec : promotion LIVE reportee]")
+                    if verdict is Verdict.PROMOTE
+                    and record.stage is LifecycleStage.PAPER
+                    else (record, verdict, reason)
+                    for record, verdict, reason in decisions]
         report.live_audit = audit
 
         proposed = {rec.strategy_id: (verdict, reason)

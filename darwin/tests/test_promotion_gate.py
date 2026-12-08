@@ -7,6 +7,7 @@ HOLD, et rien d'autre. Aucun appel reseau : le reviewer est remplace par
 un faux qui rend le verdict voulu.
 """
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -27,6 +28,7 @@ from darwin.strategy_reviewer import (  # noqa: E402
     ReviewBatch,
     ReviewVerdict,
     StrategyReview,
+    StrategyReviewer,
     filter_promotions_for_live,
 )
 
@@ -143,8 +145,87 @@ class TestPromotionGate(unittest.TestCase):
             raise RuntimeError("API en panne")
 
         report = self._factory_with(rec, gate=broken).apply_verdicts(GenerationReport(0))
-        self.assertIs(rec.stage, LifecycleStage.LIVE)
+        # La boucle continue, mais rien ne passe en LIVE sans garde-fou.
+        self.assertIs(rec.stage, LifecycleStage.PAPER)
         self.assertIsNone(report.live_audit)
+
+    def test_a_failing_gate_still_lets_candidates_reach_paper(self):
+        """Seul le cran LIVE attend : PAPER n'engage rien."""
+        rec = self._ready_for_paper()
+
+        def broken(decisions):
+            raise RuntimeError("API en panne")
+
+        self._factory_with(rec, gate=broken).apply_verdicts(GenerationReport(0))
+        self.assertIs(rec.stage, LifecycleStage.PAPER)
+
+
+class _Reviewer:
+    """Rend le lot qu'on lui donne, quel que soit le candidat."""
+
+    def __init__(self, batch):
+        self.batch = batch
+
+    def review(self, candidates):
+        return self.batch
+
+
+class TestAuditFailsClosed(unittest.TestCase):
+    """
+    Une cle configuree engage l'audit : sans verdict lu, rien ne passe en
+    LIVE. Le 8 decembre 2026, une reponse illisible a laisse une strategie
+    EURJPY passer en LIVE « sans second regard » et etre financee.
+    """
+
+    def _decisions(self):
+        rec = StrategyRecord(genome=Genome.random(__import__("random").Random(11)),
+                             symbol="EURUSD", stage=LifecycleStage.PAPER)
+        return rec, [(rec, Verdict.PROMOTE, "3 evaluations")]
+
+    def _verdict_for(self, batch):
+        rec, decisions = self._decisions()
+        kept, _ = filter_promotions_for_live(decisions, _Reviewer(batch))
+        return kept[0][1]
+
+    def test_an_unreadable_answer_holds_the_promotion(self):
+        batch = StrategyReviewer._parse("je pense que c'est bon", "m", ["x"])
+        self.assertTrue(batch.holds)
+        self.assertIs(self._verdict_for(batch), Verdict.HOLD)
+
+    def test_a_failed_call_holds_the_promotion(self):
+        batch = ReviewBatch(degraded=True, holds=True, reason="APIError")
+        self.assertIs(self._verdict_for(batch), Verdict.HOLD)
+
+    def test_without_a_key_the_system_decides_alone(self):
+        """Audit non branche : on garde le comportement d'avant."""
+        batch = StrategyReviewer().review([self._decisions()[1][0][:1] + ("r",)])
+        self.assertTrue(batch.degraded)
+        self.assertFalse(batch.holds)
+        self.assertIs(self._verdict_for(batch), Verdict.PROMOTE)
+
+    def test_a_strategy_left_out_of_the_answer_is_held(self):
+        batch = ReviewBatch(reviews=[], overall="rien a dire")
+        self.assertIs(self._verdict_for(batch), Verdict.HOLD)
+
+    def test_an_unknown_verdict_is_a_block(self):
+        rec, decisions = self._decisions()
+        text = json.dumps({"reviews": [{"strategy_id": rec.strategy_id,
+                                        "verdict": "ok je crois"}]})
+        batch = StrategyReviewer._parse(text, "m", [rec.strategy_id])
+        kept, _ = filter_promotions_for_live(decisions, _Reviewer(batch))
+        self.assertIs(kept[0][1], Verdict.HOLD)
+
+    def test_an_explicit_approval_goes_through(self):
+        rec, decisions = self._decisions()
+        text = ("Voici mon avis {en prose}.\n```json\n"
+                + json.dumps({"reviews": [{"strategy_id": rec.strategy_id,
+                                           "verdict": "approve"}],
+                              "overall": "rien ne cloche"})
+                + "\n```")
+        batch = StrategyReviewer._parse(text, "m", [rec.strategy_id])
+        self.assertFalse(batch.degraded)
+        kept, _ = filter_promotions_for_live(decisions, _Reviewer(batch))
+        self.assertIs(kept[0][1], Verdict.PROMOTE)
 
 
 if __name__ == "__main__":
