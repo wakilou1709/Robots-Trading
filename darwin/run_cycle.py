@@ -22,8 +22,9 @@ import argparse
 import logging
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -34,10 +35,20 @@ from darwin.arena import (  # noqa: E402
     rolling_worlds,
 )
 from darwin.brain import Brain, RiskPolicy  # noqa: E402
-from darwin.contracts import EventType, Evaluation, LifecycleStage, WorldSpec  # noqa: E402
+from darwin.contracts import (  # noqa: E402
+    Allocation,
+    EventType,
+    Evaluation,
+    Genome,
+    LifecycleStage,
+    StrategyRecord,
+    WorldSpec,
+)
 from darwin.factory import EvolutionSettings, Factory  # noqa: E402
-from darwin.context import ContextAnalyst, apply_to_reading  # noqa: E402
+from darwin.context import ContextAnalyst, ContextAssessment, apply_to_reading  # noqa: E402
+from darwin.drift_detector import DriftDetector, DriftReport  # noqa: E402
 from darwin.journal import Journal  # noqa: E402
+from darwin.strategy_reviewer import StrategyReviewer, filter_promotions_for_live  # noqa: E402
 from darwin.narrator import Narrator  # noqa: E402
 from darwin.publisher import DEFAULT_URL, BrainUnavailable, publish  # noqa: E402
 from darwin.regime import read_regime  # noqa: E402
@@ -46,11 +57,68 @@ DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
 GREEN, RED, YELLOW = "\033[32m", "\033[31m", "\033[33m"
 
 
+@dataclass
+class CycleOutcome:
+    """
+    Ce qu'un cycle produit : le journal, le plan, et l'age des donnees.
+
+    `data_end` est la date de la derniere barre jouee. C'est d'elle que
+    date la lecture du regime -- un plan tire de donnees vieilles de
+    plusieurs mois decrit un marche qui n'existe plus.
+    """
+    journal: Journal
+    allocation: Optional[Allocation]
+    data_end: Optional[float]          # horodatage unix de la derniere barre
+    stages: Optional[Dict[str, int]] = None        # stade -> nombre de strategies
+    best_fitness_by_world: Optional[List[float]] = None
+    population: Optional[List[StrategyRecord]] = None
+    generation: int = 0
+    #: Frein de la detection de derive (1.0 = aucun). Enregistre avec la
+    #: population pour que les cycles d'execution le respectent aussi.
+    drift_multiplier: float = 1.0
+
+
 def _hr(title: str = "") -> None:
     print(f"\n{BOLD}{'─' * 78}{RESET}")
     if title:
         print(f"{BOLD}  {title}{RESET}")
         print(f"{BOLD}{'─' * 78}{RESET}")
+
+
+def _report_live_audit(audit, journal: Journal) -> None:
+    """
+    Affiche et consigne l'audit des promotions LIVE d'une generation.
+
+    Rien n'est ecrit quand aucune promotion LIVE n'etait en jeu : le
+    reviewer n'a alors rien regarde, il n'y a rien a raconter.
+    """
+    if audit is None or not (audit.reviews or audit.degraded):
+        return
+    total = len(audit.reviews) or 1
+    print(f"    {BOLD}audit LIVE{RESET} : {audit.summary_fr(total)}")
+    for review in audit.reviews:
+        mark = f"{RED}bloquee{RESET}" if review.blocks else f"{GREEN}approuvee{RESET}"
+        print(f"      {review.strategy_id} {mark} : {review.reason}")
+    journal.record(EventType.AUDITED,
+                   f"Audit des promotions LIVE. {audit.summary_fr(total)}",
+                   kind="live_promotion", audit=audit.to_dict())
+
+
+def _drift_as_assessment(report: DriftReport) -> ContextAssessment:
+    """
+    Traduit un rapport de derive dans la forme que comprend
+    apply_to_reading. Le multiplicateur est deja borne par le detecteur.
+    """
+    return ContextAssessment(
+        multiplier=report.suggested_multiplier,
+        severity=report.severity,
+        drivers=[s.name for s in report.signals],
+        reasoning=f"Derive detectee : {report.report}",
+        model=report.model,
+        # Le detecteur lit le journal, pas le web : la mention
+        # « aucune source consultee » de context.py ne s'applique pas.
+        searched=report.cycles_scanned,
+    )
 
 
 def run(symbol: str = "EURUSD",
@@ -67,8 +135,22 @@ def run(symbol: str = "EURUSD",
         context_text: str | None = None,
         research: bool = False,
         narrate: bool = False,
-        overlap: float = 0.0) -> Journal:
-    """Fait tourner la boucle et retourne le journal du cycle."""
+        overlap: float = 0.0,
+        review_live: bool = True,
+        drift: bool = True,
+        seed_genomes: Optional[List[Genome]] = None) -> CycleOutcome:
+    """
+    Fait tourner la boucle et retourne le journal du cycle.
+
+    review_live : Claude audite chaque promotion PAPER -> LIVE et peut la
+                  bloquer (la strategie reste en PAPER). Aucun appel tant
+                  qu'aucune strategie ne monte en LIVE.
+    drift       : Claude relit les derniers cycles du journal avant
+                  l'allocation et peut reduire l'exposition (10%-100%).
+                  Aucun appel tant qu'il n'y a qu'un seul cycle.
+    Les deux ne peuvent que freiner, et sans cle API ils se retirent
+    sans rien changer.
+    """
 
     logging.getLogger("backtesting.backtest_engine").setLevel(logging.ERROR)
 
@@ -102,10 +184,27 @@ def run(symbol: str = "EURUSD",
               f"Plafond theorique, pas une performance atteignable.{RESET}")
 
     # --- la population ----------------------------------------------------
+    gate = None
+    if review_live:
+        reviewer = StrategyReviewer()
+        gate = lambda decisions: filter_promotions_for_live(decisions, reviewer)  # noqa: E731
     factory = Factory(symbol,
                       EvolutionSettings(population_size=population),
-                      seed=seed)
+                      seed=seed,
+                      promotion_gate=gate)
     factory.seed_population()
+    if seed_genomes:
+        # Les genomes d'un lancement precedent remplacent les tires au
+        # hasard. Stades et evaluations repartent de zero : ils refont
+        # leurs preuves, sans compter deux fois les memes mondes.
+        known = [g for g in seed_genomes if g.label_hint != Factory.CONTROL_LABEL]
+        known = known[:population - 1]
+        control = factory.control
+        fresh = [r for r in factory.population if r is not control]
+        factory.population = ([control]
+                              + [StrategyRecord(genome=g, symbol=symbol) for g in known]
+                              + fresh[:max(0, population - 1 - len(known))])
+        print(f"  {len(known)} genome(s) repris du lancement precedent")
     for record in factory.population:
         journal.genome_born(record.genome, symbol)
     print(f"  population  : {len(factory.population)} genomes "
@@ -115,6 +214,7 @@ def run(symbol: str = "EURUSD",
 
     # --- les generations --------------------------------------------------
     arena = None
+    best_by_world: List[float] = []
     for generation, window in enumerate(windows):
         _hr(f"2. GENERATION {generation}  —  monde {window.start} → {window.end}, "
             f"{len(factory.population)} genomes")
@@ -136,6 +236,7 @@ def run(symbol: str = "EURUSD",
             journal.evaluated(record, ev)
 
         report = factory.advance(evaluations)
+        best_by_world.append(report.best_fitness)
         print(f"  {report.summary_fr()}")
         print(f"  {DIM}juge en {time.time() - t0:.1f}s{RESET}")
 
@@ -154,6 +255,8 @@ def run(symbol: str = "EURUSD",
             print(f"    {YELLOW}↓{RESET} {sid} → {stage} : {reason}")
         for sid, reason in report.retirements:
             print(f"    {RED}✕{RESET} {sid} retiree : {reason}")
+
+        _report_live_audit(report.live_audit, journal)
 
         top = factory.leaderboard(5)
         print(f"\n  {BOLD}classement{RESET}")
@@ -191,6 +294,19 @@ def run(symbol: str = "EURUSD",
         journal.record(EventType.REGIME_DETECTED,
                        f"Contexte exterieur evalue. {assessment.summary_fr()}",
                        assessment=assessment.to_dict())
+
+    # Meme regle que le contexte : la derive ne peut que reduire, et passe
+    # par la meme porte (la confiance) et le meme plafond.
+    drift_multiplier = 1.0
+    if drift:
+        drift_report = DriftDetector().scan(journal)
+        drift_multiplier = drift_report.suggested_multiplier
+        print(f"  derive  : {drift_report.summary_fr()}")
+        if drift_report.changes_anything:
+            reading = apply_to_reading(reading, _drift_as_assessment(drift_report))
+        journal.record(EventType.AUDITED,
+                       f"Detection de derive. {drift_report.summary_fr()}",
+                       kind="drift", drift=drift_report.to_dict())
 
     journal.regime_detected(reading, symbol)
     print(f"  regime  : {BOLD}{reading.regime.label_fr}{RESET} "
@@ -260,7 +376,17 @@ def run(symbol: str = "EURUSD",
             print(f"  {DIM}[{told.model} — {told.input_tokens} jetons en entree, "
                   f"{told.output_tokens} en sortie]{RESET}")
 
-    return journal
+    data_end = None
+    if arena is not None and arena._df is not None and len(arena._df):
+        data_end = float(arena._df.index[-1].timestamp())
+    stages: Dict[str, int] = {}
+    for record in factory.population:
+        stages[record.stage.value] = stages.get(record.stage.value, 0) + 1
+    return CycleOutcome(journal=journal, allocation=allocation, data_end=data_end,
+                        stages=stages, best_fitness_by_world=best_by_world,
+                        population=list(factory.population),
+                        generation=factory.generation,
+                        drift_multiplier=drift_multiplier)
 
 
 def main(argv: List[str] | None = None) -> int:
@@ -289,6 +415,10 @@ def main(argv: List[str] | None = None) -> int:
                              "(ne peut que reduire l'exposition)")
     parser.add_argument("--narrate", action="store_true",
                         help="fait raconter le cycle en francais par un modele")
+    parser.add_argument("--no-review", action="store_true",
+                        help="desactive l'audit Claude des promotions vers LIVE")
+    parser.add_argument("--no-drift", action="store_true",
+                        help="desactive la detection de derive avant l'allocation")
     parser.add_argument("--publish", nargs="?", const=DEFAULT_URL, default=None,
                         metavar="URL",
                         help=f"publie le cycle vers le cerveau Spring Boot "
@@ -305,7 +435,8 @@ def main(argv: List[str] | None = None) -> int:
             context_text=(args.context.read_text(encoding="utf-8")
                           if args.context else None),
             research=args.research,
-            narrate=args.narrate, overlap=args.overlap)
+            narrate=args.narrate, overlap=args.overlap,
+            review_live=not args.no_review, drift=not args.no_drift)
     except FileNotFoundError as exc:
         print(f"{RED}{exc}{RESET}", file=sys.stderr)
         return 1

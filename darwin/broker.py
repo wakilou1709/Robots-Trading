@@ -64,6 +64,7 @@ class RejectionReason(str, Enum):
     BROKER_ERROR = "erreur_courtier"
     NO_PRICE = "prix_indisponible"
     PILOT_REJECTED = "rejete_par_le_pilote"
+    UNMANAGED_SYMBOL = "symbole_non_gere"
 
 
 @dataclass
@@ -104,6 +105,14 @@ class AccountSnapshot:
             return 0.0
         position = self.position_in(symbol)
         return position.notional / self.equity if position else 0.0
+
+    def signed_exposure_in(self, symbol: str) -> float:
+        """Comme exposure_in, mais negative pour une position vendeuse."""
+        position = self.position_in(symbol)
+        if position is None:
+            return 0.0
+        sign = 1.0 if position.side is OrderSide.BUY else -1.0
+        return sign * self.exposure_in(symbol)
 
     @property
     def total_exposure(self) -> float:
@@ -210,6 +219,21 @@ class Broker(ABC):
     #: Faux pour les adaptateurs non eprouves contre la vraie plateforme.
     can_trade: bool = False
 
+    #: Vrai si le compte peut tenir une position vendeuse. Faux au
+    #: comptant (Binance spot) : une cible vendeuse y devient « a plat ».
+    can_short: bool = False
+
+    def set_protection(self, symbol: str, stop_loss: float,
+                       take_profit: float) -> str:
+        """
+        Pose stop et objectif sur la position du symbole, chez le courtier.
+
+        Rend « ok », « inchange », « franchi » (le prix a deja depasse le
+        stop ou l'objectif : la position doit etre soldee), ou un message
+        d'erreur. Par defaut : non supporte.
+        """
+        return f"non supporte par {self.name}"
+
     @abstractmethod
     def read_account(self) -> AccountSnapshot:
         """Lit l'etat du compte. Doit lever si la lecture echoue."""
@@ -234,6 +258,7 @@ class PaperBroker(Broker):
 
     name = "papier"
     can_trade = True
+    can_short = True
 
     def __init__(self, equity: float = 100_000.0,
                  prices: Optional[Dict[str, float]] = None):
@@ -309,9 +334,17 @@ class Reconciler:
 
     def plan_orders(self, allocation: Allocation,
                     account: AccountSnapshot,
-                    broker: Broker) -> List[OrderIntent]:
-        """Les ordres qui manquent pour atteindre la cible."""
-        targets = self.targets_from(allocation)
+                    broker: Broker,
+                    targets: Optional[Dict[str, float]] = None) -> List[OrderIntent]:
+        """
+        Les ordres qui manquent pour atteindre la cible.
+
+        `targets` : parts SIGNEES par symbole (+ achat, - vente, 0 a plat),
+        telles que les fixe la strategie en direct. Sans elles, le plan
+        est lu comme une exposition acheteuse (l'ancien comportement).
+        """
+        if targets is None:
+            targets = self.targets_from(allocation)
         intents: List[OrderIntent] = []
 
         # Fermer ce qui n'est plus dans le plan : une strategie retiree
@@ -334,27 +367,39 @@ class Reconciler:
                 logger.warning("aucun prix pour %s : ordre non planifie", symbol)
                 continue
 
-            current = account.exposure_in(symbol)
-            delta = target - current
-            if abs(delta) < self.guards.min_order_fraction:
-                continue                      # deja a la cible, a l'epaisseur du trait pres
-
-            quantity = abs(delta) * account.equity / price
+            # Tout se raisonne en exposition SIGNEE : +2 % acheteur,
+            # -2 % vendeur. Le sens de l'ordre est alors celui de l'ecart,
+            # quelle que soit la position : reduire une vente est un achat,
+            # et passer de +1 % a -1 % est une vente de 2 %. L'ancien calcul
+            # en valeur absolue renforcait une position vendeuse quand il
+            # fallait la reduire.
             position = account.position_in(symbol)
-            increasing = delta > 0
+            current = account.signed_exposure_in(symbol)
+            delta = target - current
 
-            # Le sens depend de la position existante : reduire une vente
-            # est un achat.
-            if position is None:
-                side = OrderSide.BUY if increasing else OrderSide.SELL
-            elif increasing:
-                side = position.side
+            if target == 0 and position is not None:
+                # Solder exactement, meme sous le seuil minimal : une
+                # strategie sortie ne doit pas laisser de reliquat.
+                quantity = position.quantity
+            elif abs(delta) < self.guards.min_order_fraction:
+                continue                      # deja a la cible, a l'epaisseur du trait pres
             else:
-                side = position.side.opposite
+                quantity = abs(delta) * account.equity / price
+
+            side = OrderSide.BUY if delta > 0 else OrderSide.SELL
+            if target == 0:
+                reason = "cloture : la strategie est a plat"
+            elif current == 0:
+                reason = "ouverture"
+            elif target * current < 0:
+                reason = "retournement"
+            elif abs(target) > abs(current):
+                reason = "renforcement"
+            else:
+                reason = "allegement"
 
             intents.append(OrderIntent(
-                symbol=symbol, side=side, quantity=quantity,
-                reason=("renforcement" if increasing else "allegement"),
+                symbol=symbol, side=side, quantity=quantity, reason=reason,
                 target_fraction=target, current_fraction=current,
                 reference_price=price,
             ))
@@ -391,7 +436,8 @@ class ExecutionEngine:
                 detail: str = "") -> ExecutionResult:
         return ExecutionResult(intent, rejected_by=reason, detail=detail)
 
-    def apply(self, allocation: Allocation) -> List[ExecutionResult]:
+    def apply(self, allocation: Allocation,
+              targets: Optional[Dict[str, float]] = None) -> List[ExecutionResult]:
         """
         Amene le compte a la cible decrite par le plan.
 
@@ -421,7 +467,7 @@ class ExecutionEngine:
                          f"Aucun ordre envoye.")
             return []
 
-        intents = self.reconciler.plan_orders(allocation, account, self.broker)
+        intents = self.reconciler.plan_orders(allocation, account, self.broker, targets)
         if not intents:
             self._record("Le compte est deja a la cible : aucun ordre necessaire.")
             return []
@@ -453,7 +499,10 @@ class ExecutionEngine:
         exposure = account.total_exposure
 
         for intent in intents:
-            closing = intent.target_fraction <= intent.current_fraction
+            # Une REDUCTION pure (meme sens, moins grand, ou a plat) : un
+            # retournement de +1 % a -1 % n'en est pas une, il ouvre.
+            target, current = intent.target_fraction, intent.current_fraction
+            closing = abs(target) <= abs(current) and target * current >= 0
 
             if self.guards.kill_switch:
                 results.append(self._reject(intent, RejectionReason.KILL_SWITCH))
@@ -468,7 +517,10 @@ class ExecutionEngine:
             order_fraction = (intent.notional / account.equity
                               if account.equity > 0 else 0.0)
 
-            if order_fraction > self.guards.max_order_fraction:
+            # Le plafond par ordre borne ce qu'on ENGAGE. Une pure reduction
+            # n'engage rien : la bloquer laisserait un compte coince dans une
+            # position trop grosse, le garde-fou devenant le piege.
+            if not closing and order_fraction > self.guards.max_order_fraction:
                 results.append(self._reject(
                     intent, RejectionReason.ORDER_TOO_LARGE,
                     f"{order_fraction:.1%} du capital, plafond "
@@ -519,6 +571,53 @@ class ExecutionEngine:
 
         self._record(self._summary(results))
         return results
+
+    def protect(self, protection: Dict[str, tuple]) -> Dict[str, str]:
+        """
+        Pose chez le courtier les stops et objectifs de la strategie.
+
+        Separe d'apply : un compte deja a la cible n'emet aucun ordre, mais
+        son stop suiveur, lui, a pu monter -- il faut le deplacer quand
+        meme. Si le prix a deja franchi stop ou objectif, la strategie est
+        sortie : on solde, par un ordre qui passe par les garde-fous.
+        """
+        outcome: Dict[str, str] = {}
+        for symbol, (stop_loss, take_profit) in protection.items():
+            if self.guards.dry_run:
+                outcome[symbol] = "a blanc"
+                continue
+            if self.guards.kill_switch or not self.broker.can_trade:
+                outcome[symbol] = "bloque"
+                continue
+            try:
+                status = self.broker.set_protection(symbol, stop_loss, take_profit)
+            except Exception as exc:                  # noqa: BLE001
+                status = f"erreur : {exc}"
+            outcome[symbol] = status
+            self._record(f"Protection {symbol} : stop {stop_loss:.5f}, objectif "
+                         f"{take_profit:.5f} -> {status}.",
+                         symbol=symbol, stop_loss=stop_loss,
+                         take_profit=take_profit, status=status)
+
+            if status == "franchi":
+                try:
+                    account = self.broker.read_account()
+                    position = account.position_in(symbol)
+                    if position is not None:
+                        intent = OrderIntent(
+                            symbol=symbol, side=position.side.opposite,
+                            quantity=position.quantity,
+                            reason="stop ou objectif deja franchi : sortie",
+                            target_fraction=0.0,
+                            current_fraction=account.signed_exposure_in(symbol),
+                            reference_price=self.broker.price_of(symbol))
+                        result = self.broker.submit(intent)
+                        outcome[symbol] = ("franchi, solde" if result.executed
+                                           else f"franchi, solde refuse : {result.detail}")
+                        self._record(f"Sortie {symbol} : {result.describe()}.")
+                except Exception as exc:              # noqa: BLE001
+                    outcome[symbol] = f"franchi, solde impossible : {exc}"
+        return outcome
 
     def _summary(self, results: Sequence[ExecutionResult]) -> str:
         executed = sum(1 for r in results if r.executed)

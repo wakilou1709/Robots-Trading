@@ -82,10 +82,21 @@ class Journal:
     # Chaque methode ecrit la phrase francaise en meme temps que les
     # donnees, pour qu'aucune entree ne soit un tas de chiffres muet.
 
-    def cycle_started(self, note: str = "") -> JournalEntry:
+    def cycle_started(self, note: str = "", kind: str = "evolution") -> JournalEntry:
+        """
+        `kind` distingue un cycle d'evolution (population jugee et
+        renouvelee) d'un cycle d'execution (population enregistree
+        reprise telle quelle, pour suivre le marche barre apres barre).
+        """
         return self.record(EventType.CYCLE_STARTED,
                            f"Debut du cycle {self.cycle_id}." + (f" {note}" if note else ""),
-                           cycle=self.cycle_id)
+                           cycle=self.cycle_id, kind=kind)
+
+    def cycle_kind(self, cycle_id: str) -> str:
+        """« evolution » par defaut : les cycles anterieurs a l'etiquette en etaient."""
+        for entry in self.entries(EventType.CYCLE_STARTED, cycle_id=cycle_id):
+            return str(entry.payload.get("kind", "evolution"))
+        return "evolution"
 
     def world_built(self, world: WorldSpec, honest: bool, signal_source: str) -> JournalEntry:
         caveat = "" if honest else " ATTENTION : signaux qui voient le futur, resultats non atteignables."
