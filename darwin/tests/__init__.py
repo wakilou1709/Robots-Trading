@@ -26,3 +26,13 @@ for _name in list(os.environ):
 import darwin.credentials as _credentials  # noqa: E402
 
 _credentials.REGISTRY_FALLBACK = False
+
+# Le fichier d'arret du superviseur vit dans darwin_state/ : un test ne
+# doit ni le lire (un vrai arret en cours ferait echouer la suite) ni
+# l'ecrire (il arreterait le vrai trading).
+import tempfile as _tempfile  # noqa: E402
+from pathlib import Path as _Path  # noqa: E402
+
+import darwin.monitor as _monitor  # noqa: E402
+
+_monitor.STOP_FILE = _Path(_tempfile.mkdtemp(prefix="darwin_tests_")) / "ARRET"

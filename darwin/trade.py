@@ -345,8 +345,15 @@ def _once(args: argparse.Namespace) -> int:
 
 
 def _trade(args: argparse.Namespace, broker: Broker) -> int:
-    from darwin.monitor import Monitor
+    from darwin.monitor import STOP_FILE, Monitor, stop_reason
     from darwin.run_cycle import run
+
+    # 0. Un arret pose par le superviseur (autre processus) prime sur tout.
+    halted = stop_reason()
+    if halted:
+        print(f"{RED}{BOLD}TRADING ARRETE{RESET}{RED} par le superviseur : {halted}{RESET}\n"
+              f"  Relire le journal, puis supprimer {STOP_FILE} pour reprendre.")
+        return 2
 
     real = account_is_real(broker)
     label = getattr(broker, "account_label", broker.name)
@@ -516,7 +523,7 @@ def _trade(args: argparse.Namespace, broker: Broker) -> int:
     # Les positions lues au depart sont deja filtrees par l'adaptateur
     # (numero magique MT5, paires confiees Binance) : elles sont a darwin,
     # meme si le nouveau plan ne les reprend pas -- pas des fantomes.
-    monitor = Monitor(broker, guards, journal=outcome.journal)
+    monitor = Monitor(broker, guards, journal=outcome.journal, stop_file=STOP_FILE)
     monitor.known_symbols |= {p.symbol for p in account.positions}
     # Le superviseur compare le compte a ce qui est VISE : une strategie a
     # plat vise 0, pas sa part du plan -- sinon il crierait a la derive.

@@ -166,6 +166,24 @@ class Notifier:
                 logger.warning("alerte Telegram non envoyee : %s", exc)
 
 
+#: Fichier d'arret partage. Le superviseur et la boucle de trading sont
+#: deux processus : un drapeau en memoire ne passe pas de l'un a l'autre.
+#: Tant que ce fichier existe, darwin.trade n'envoie rien. Le supprimer
+#: est la remise en marche manuelle, apres lecture du journal.
+STOP_FILE = Path(__file__).resolve().parents[1] / "darwin_state" / "ARRET"
+
+
+def stop_reason(path: Optional[Path] = None) -> Optional[str]:
+    """La raison de l'arret en cours, ou None si rien n'est arrete."""
+    path = Path(path) if path else STOP_FILE
+    if not path.exists():
+        return None
+    try:
+        return path.read_text(encoding="utf-8").strip() or "arret sans raison consignee"
+    except OSError:
+        return "fichier d'arret illisible"
+
+
 class Monitor:
     """
     Surveille un compte et coupe quand il le faut.
@@ -178,8 +196,12 @@ class Monitor:
                  guards: ExecutionGuards,
                  limits: Optional[WatchLimits] = None,
                  notifier: Optional[Notifier] = None,
-                 journal: Optional[Journal] = None):
+                 journal: Optional[Journal] = None,
+                 stop_file: Optional[Path] = None):
         self.broker = broker
+        #: Ou ecrire l'arret pour qu'il atteigne la boucle de trading.
+        #: None (tests, usages internes) : l'arret reste en memoire.
+        self.stop_file = Path(stop_file) if stop_file else None
         self.guards = guards
         self.limits = limits or WatchLimits()
         self.notifier = notifier or Notifier(journal=journal)
@@ -203,6 +225,15 @@ class Monitor:
             return
         self.guards.kill_switch = True
         self.stopped_reason = reason
+        if self.stop_file is not None:
+            try:
+                self.stop_file.parent.mkdir(parents=True, exist_ok=True)
+                self.stop_file.write_text(
+                    f"{time.strftime('%Y-%m-%d %H:%M:%S')} {reason}\n",
+                    encoding="utf-8")
+            except OSError as exc:
+                logger.error("fichier d'arret non ecrit (%s) : la boucle de "
+                             "trading ne sera PAS arretee", exc)
         self.notifier.send(Finding(
             Severity.CRITICAL, "arret",
             f"TRADING ARRETE : {reason}. Remise en marche manuelle "
@@ -423,6 +454,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--once", action="store_true", help="un seul releve")
     parser.add_argument("--max-drawdown", type=float, default=0.15)
     parser.add_argument("--journal", type=Path, default=None)
+    parser.add_argument("--symbols", default="",
+                        help="symboles que darwin trade (ex. GBPJPY) : une position "
+                             "darwin ailleurs est traitee comme un emballement")
     parser.add_argument("--brain-url", default=None,
                         help="recupere le plan en vigueur depuis le service Spring Boot")
     args = parser.parse_args(argv)
@@ -439,9 +473,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
 
     journal = Journal(args.journal) if args.journal else Journal()
+    already = stop_reason()
+    if already:
+        print(f"{RED}arret deja en vigueur : {already}{RESET}\n"
+              f"  supprimer {STOP_FILE} apres lecture du journal pour reprendre.")
+        return 1
+
     monitor = Monitor(broker, ExecutionGuards(),
                       WatchLimits(max_drawdown=args.max_drawdown),
-                      journal=journal)
+                      journal=journal, stop_file=STOP_FILE)
+    # L'adaptateur ne montre que les positions de darwin (numero magique) ;
+    # sans la liste de ses symboles, la premiere passait pour un fantome.
+    monitor.known_symbols |= {s.strip() for s in args.symbols.split(",") if s.strip()}
 
     plan_source = None
     if args.brain_url:

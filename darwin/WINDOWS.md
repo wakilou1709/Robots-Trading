@@ -122,16 +122,22 @@ rejouer un plan inchangé n'envoie-t-il rien ?
 ### 5. Le superviseur, en permanence
 
 ```cmd
-python -m darwin.monitor --platform mt5 --interval 60
+python -m darwin.monitor --platform mt5 --interval 60 --symbols GBPJPY
 ```
+
+`--symbols` liste les marchés que darwin trade : une position darwin sur un
+autre symbole est traitée comme un emballement.
 
 Il lit le compte toutes les minutes et **coupe tout seul** sur : drawdown de
 15 %, perte journalière de 5 %, position qu'il n'a pas ouverte, courtier muet
 trois fois de suite, plan périmé depuis une heure, ou emballement du nombre
 d'ordres.
 
+Pour couper, il écrit `darwin_state/ARRET` (avec la raison). `darwin.trade`
+lit ce fichier avant chaque passe et n'envoie plus rien tant qu'il existe.
+
 Il peut **arrêter, jamais démarrer**. Remettre en marche est une décision
-humaine, prise en relisant le journal.
+humaine, prise en relisant le journal : supprimer `darwin_state/ARRET`.
 
 ### 6. Capital réel
 
