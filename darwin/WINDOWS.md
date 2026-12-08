@@ -14,8 +14,11 @@ points *bloquants* sont distingués des optionnels.
 
 ## Installation
 
+> **`darwin/` vit sur la branche `claude/brave-volta-9w4gvl`, pas sur `main`.**
+> Un `git clone` sans `-b` ramène un dépôt sans `darwin/`.
+
 ```cmd
-git clone https://github.com/wakilou1709/Robots-Trading.git
+git clone -b claude/brave-volta-9w4gvl https://github.com/wakilou1709/Robots-Trading.git
 cd Robots-Trading
 git lfs install
 git lfs pull --include="ML/data/**"

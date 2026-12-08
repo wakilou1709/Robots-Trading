@@ -10,8 +10,11 @@ et génères-en une autre — c'est gratuit et immédiat.
 conteneur de session est éphémère et partagé avec l'infrastructure : il est
 recyclé après inactivité, et tout ce qui y passe est à considérer comme exposé.
 
+`darwin/` est sur la branche `claude/brave-volta-9w4gvl`, pas sur `main`.
+
 ```bash
-git clone https://github.com/wakilou1709/Robots-Trading.git
+git clone -b claude/brave-volta-9w4gvl \
+    https://github.com/wakilou1709/Robots-Trading.git
 cd Robots-Trading
 python3 -m pip install numpy pandas pyarrow scikit-learn scipy joblib
 ```
