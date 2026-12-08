@@ -194,6 +194,19 @@ def build_cases() -> List[Dict[str, Any]]:
         [_strategy("live1", "EURUSD", LifecycleStage.LIVE,
                    by_regime={"calm_trend": 0.2}, regime_trades={"calm_trend": 120})]))
 
+    damped = _reading(MarketRegime.CALM_TREND, confidence=0.46)
+    damped.exposure_multiplier = 0.4
+    cases.append(_case(
+        "external_reduction_applies_in_full",
+        "Une reduction decidee hors marche (contexte, derive) multiplie le "
+        "budget tel quel : 0.40 donne 40 % du budget, la confiance n'est "
+        "pas touchee.",
+        damped,
+        [_strategy("live1", "EURUSD", LifecycleStage.LIVE,
+                   by_regime={"calm_trend": 0.2}, regime_trades={"calm_trend": 120}),
+         _strategy("live2", "XAUUSD", LifecycleStage.LIVE,
+                   by_regime={"calm_trend": 0.15}, regime_trades={"calm_trend": 90})]))
+
     cases.append(_case(
         "ruined_strategy_is_not_credible",
         "Un drawdown ruineux rend le resultat inexploitable, quel que soit le gain.",

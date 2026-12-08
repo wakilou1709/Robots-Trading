@@ -92,7 +92,8 @@ class ConformanceTest {
                 node.get("trend_strength").asDouble(),
                 node.get("mean_correlation").asDouble(),
                 node.path("observed_at").asDouble(0),
-                node.path("notes").asText(""));
+                node.path("notes").asText(""),
+                node.path("exposure_multiplier").asDouble(1.0));
     }
 
     private static Evaluation evaluation(JsonNode node) {

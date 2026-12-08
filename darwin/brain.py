@@ -136,11 +136,17 @@ class Brain:
     def exposure_budget(self, reading: RegimeReading) -> float:
         """
         Part maximale investissable, compte tenu du regime et de la
-        nettete de sa lecture.
+        nettete de sa lecture, puis de la reduction decidee hors marche
+        (contexte, derive), appliquee a plein : un multiplicateur de 0.40
+        donne 40 % du budget.
         """
         base = EXPOSURE_BUDGET.get(reading.regime, 0.30)
         floor = self.policy.confidence_floor
         scaled = base * (floor + (1.0 - floor) * reading.confidence)
+        # Borne ici aussi : une valeur hors [0, 1] ne doit jamais pouvoir
+        # GONFLER le budget, d'ou qu'elle vienne.
+        multiplier = min(1.0, max(0.0, reading.exposure_multiplier))
+        scaled *= multiplier
         return round(min(1.0, max(0.0, scaled)), 4)
 
     # -- allocation --------------------------------------------------------

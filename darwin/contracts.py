@@ -90,6 +90,11 @@ class RegimeReading:
     mean_correlation: float        # correlation moyenne entre instruments
     observed_at: float = field(default_factory=time.time)
     notes: str = ""
+    #: 0..1 -- reduction d'exposition decidee hors du marche (contexte
+    #: macro, derive detectee). Appliquee TELLE QUELLE au budget : 0.40
+    #: veut dire 40 % du budget, pas « un peu moins de confiance ».
+    #: Distinct de `confidence`, qui reste une mesure de prix.
+    exposure_multiplier: float = 1.0
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
@@ -573,6 +578,10 @@ class EventType(str, Enum):
     ALLOCATED = "allocated"
     CYCLE_FINISHED = "cycle_finished"
     ANOMALY = "anomaly"
+    #: Un regard de modele (audit de promotion LIVE, detection de drift).
+    #: Consigne meme quand il ne change rien : « Claude a regarde et n'a
+    #: rien vu » est une information, l'absence d'entree n'en est pas une.
+    AUDITED = "audited"
 
 
 @dataclass

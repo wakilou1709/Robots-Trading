@@ -69,6 +69,9 @@ public class AllocationService {
         double base = EXPOSURE_BUDGET.getOrDefault(reading.regime(), FALLBACK_BUDGET);
         double floor = policy.confidenceFloor();
         double scaled = base * (floor + (1.0 - floor) * reading.confidence());
+        // Reduction exterieure appliquee a plein, bornee pour ne jamais gonfler.
+        double multiplier = Math.min(1.0, Math.max(0.0, reading.exposureMultiplier()));
+        scaled *= multiplier;
         return Numbers.round(Math.min(1.0, Math.max(0.0, scaled)), 4);
     }
 

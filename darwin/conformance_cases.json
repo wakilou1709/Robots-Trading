@@ -19,8 +19,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.1998549,
-        "notes": ""
+        "observed_at": 1796702903.605083,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [],
       "expected": {
@@ -48,8 +49,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.1998549,
-        "notes": ""
+        "observed_at": 1796702903.605083,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -77,7 +79,7 @@
             "trades_by_regime": {
               "calm_trend": 120
             },
-            "evaluated_at": 1796616521.1998768,
+            "evaluated_at": 1796702903.6051047,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -113,8 +115,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.1998549,
-        "notes": ""
+        "observed_at": 1796702903.605083,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -142,7 +145,7 @@
             "trades_by_regime": {
               "calm_trend": 120
             },
-            "evaluated_at": 1796616521.1999128,
+            "evaluated_at": 1796702903.6051342,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -178,8 +181,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.1998549,
-        "notes": ""
+        "observed_at": 1796702903.605083,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -207,7 +211,7 @@
             "trades_by_regime": {
               "calm_trend": 120
             },
-            "evaluated_at": 1796616521.1999497,
+            "evaluated_at": 1796702903.6051862,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -249,8 +253,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.1998549,
-        "notes": ""
+        "observed_at": 1796702903.605083,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -278,7 +283,7 @@
             "trades_by_regime": {
               "calm_trend": 120
             },
-            "evaluated_at": 1796616521.200004,
+            "evaluated_at": 1796702903.6052408,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -313,7 +318,7 @@
             "trades_by_regime": {
               "crisis": 120
             },
-            "evaluated_at": 1796616521.2000082,
+            "evaluated_at": 1796702903.6052456,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -360,8 +365,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.1998549,
-        "notes": ""
+        "observed_at": 1796702903.605083,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -389,7 +395,7 @@
             "trades_by_regime": {
               "calm_trend": 120
             },
-            "evaluated_at": 1796616521.2000866,
+            "evaluated_at": 1796702903.6053228,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -424,7 +430,7 @@
             "trades_by_regime": {
               "calm_trend": 90
             },
-            "evaluated_at": 1796616521.200091,
+            "evaluated_at": 1796702903.6053276,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -466,8 +472,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.1998549,
-        "notes": ""
+        "observed_at": 1796702903.605083,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -495,7 +502,7 @@
             "trades_by_regime": {
               "calm_trend": 4
             },
-            "evaluated_at": 1796616521.2001624,
+            "evaluated_at": 1796702903.605393,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -537,8 +544,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.1998549,
-        "notes": ""
+        "observed_at": 1796702903.605083,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -566,7 +574,7 @@
             "trades_by_regime": {
               "calm_trend": 120
             },
-            "evaluated_at": 1796616521.2002149,
+            "evaluated_at": 1796702903.6054423,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -601,7 +609,7 @@
             "trades_by_regime": {
               "calm_trend": 120
             },
-            "evaluated_at": 1796616521.2002192,
+            "evaluated_at": 1796702903.6054475,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -636,7 +644,7 @@
             "trades_by_regime": {
               "calm_trend": 120
             },
-            "evaluated_at": 1796616521.200223,
+            "evaluated_at": 1796702903.6054518,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -671,7 +679,7 @@
             "trades_by_regime": {
               "calm_trend": 120
             },
-            "evaluated_at": 1796616521.2002263,
+            "evaluated_at": 1796702903.6054559,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -728,8 +736,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.9,
-        "observed_at": 1796616521.2003715,
-        "notes": ""
+        "observed_at": 1796702903.60559,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -757,7 +766,7 @@
             "trades_by_regime": {
               "crisis": 120
             },
-            "evaluated_at": 1796616521.2003777,
+            "evaluated_at": 1796702903.6056046,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -799,8 +808,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.2004256,
-        "notes": ""
+        "observed_at": 1796702903.6056838,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -828,7 +838,7 @@
             "trades_by_regime": {
               "calm_trend": 120
             },
-            "evaluated_at": 1796616521.2004309,
+            "evaluated_at": 1796702903.6056924,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -853,6 +863,118 @@
       }
     },
     {
+      "name": "external_reduction_applies_in_full",
+      "description": "Une reduction decidee hors marche (contexte, derive) multiplie le budget tel quel : 0.40 donne 40 % du budget, la confiance n'est pas touchee.",
+      "policy": {
+        "max_per_strategy": 0.25,
+        "max_per_symbol": 0.4,
+        "unknown_regime_discount": 0.35,
+        "minimum_meaningful_slice": 0.02,
+        "confidence_floor": 0.5
+      },
+      "total_capital": 100000.0,
+      "reading": {
+        "regime": "calm_trend",
+        "confidence": 0.46,
+        "realized_vol": 0.09,
+        "vol_percentile": 0.4,
+        "trend_strength": 0.6,
+        "mean_correlation": 0.2,
+        "observed_at": 1796702903.605741,
+        "notes": "",
+        "exposure_multiplier": 0.4
+      },
+      "strategies": [
+        {
+          "strategy_id": "EURUSD:live1",
+          "genome_id": "live1",
+          "symbol": "EURUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "live1",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.2
+            },
+            "trades_by_regime": {
+              "calm_trend": 120
+            },
+            "evaluated_at": 1796702903.6057484,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        },
+        {
+          "strategy_id": "XAUUSD:live2",
+          "genome_id": "live2",
+          "symbol": "XAUUSD",
+          "stage": "live",
+          "fitness": 0.682262,
+          "latest": {
+            "genome_id": "live2",
+            "world_id": "df67846fbe3aca81",
+            "total_return": 0.0,
+            "cagr": 0.25,
+            "sharpe": 0.0,
+            "sortino": 0.0,
+            "max_drawdown": 0.1,
+            "profit_factor": 0.0,
+            "win_rate": 0.0,
+            "trade_count": 200,
+            "exposure": 0.0,
+            "total_costs": 0.0,
+            "return_by_regime": {
+              "calm_trend": 0.15
+            },
+            "trades_by_regime": {
+              "calm_trend": 90
+            },
+            "evaluated_at": 1796702903.6057537,
+            "error": "",
+            "MIN_TRADES_FOR_FULL_CREDIT": 100,
+            "RUINOUS_DRAWDOWN": 0.35,
+            "MIN_TRADES_TO_CONCLUDE": 30,
+            "fitness": 0.682262,
+            "evidence_factor": 1.0,
+            "is_credible": true
+          }
+        }
+      ],
+      "expected": {
+        "cash_fraction": 0.7372,
+        "invested_fraction": 0.2628,
+        "exposure_budget": 0.2628,
+        "slices": [
+          {
+            "strategy_id": "EURUSD:live1",
+            "symbol": "EURUSD",
+            "fraction": 0.1314
+          },
+          {
+            "strategy_id": "XAUUSD:live2",
+            "symbol": "XAUUSD",
+            "fraction": 0.1314
+          }
+        ]
+      }
+    },
+    {
       "name": "ruined_strategy_is_not_credible",
       "description": "Un drawdown ruineux rend le resultat inexploitable, quel que soit le gain.",
       "policy": {
@@ -870,8 +992,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.1998549,
-        "notes": ""
+        "observed_at": 1796702903.605083,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -899,7 +1022,7 @@
             "trades_by_regime": {
               "calm_trend": 900
             },
-            "evaluated_at": 1796616521.2004828,
+            "evaluated_at": 1796702903.605817,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -935,8 +1058,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.1998549,
-        "notes": ""
+        "observed_at": 1796702903.605083,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -964,7 +1088,7 @@
             "trades_by_regime": {
               "calm_trend": 7
             },
-            "evaluated_at": 1796616521.200522,
+            "evaluated_at": 1796702903.6058507,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1000,8 +1124,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.1998549,
-        "notes": ""
+        "observed_at": 1796702903.605083,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -1025,7 +1150,7 @@
             "total_costs": 0.0,
             "return_by_regime": {},
             "trades_by_regime": {},
-            "evaluated_at": 1796616521.2005608,
+            "evaluated_at": 1796702903.6058822,
             "error": "RuntimeError: moteur indisponible",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1061,8 +1186,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.200632,
-        "notes": ""
+        "observed_at": 1796702903.6059062,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -1090,7 +1216,7 @@
             "trades_by_regime": {
               "volatile_range": 50
             },
-            "evaluated_at": 1796616521.2006385,
+            "evaluated_at": 1796702903.605913,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1125,7 +1251,7 @@
             "trades_by_regime": {
               "volatile_range": 50
             },
-            "evaluated_at": 1796616521.2006452,
+            "evaluated_at": 1796702903.60592,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1160,7 +1286,7 @@
             "trades_by_regime": {
               "volatile_range": 50
             },
-            "evaluated_at": 1796616521.200649,
+            "evaluated_at": 1796702903.6059272,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1195,7 +1321,7 @@
             "trades_by_regime": {
               "volatile_range": 50
             },
-            "evaluated_at": 1796616521.2006524,
+            "evaluated_at": 1796702903.6059313,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1230,7 +1356,7 @@
             "trades_by_regime": {
               "volatile_range": 50
             },
-            "evaluated_at": 1796616521.2006552,
+            "evaluated_at": 1796702903.6059356,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1265,7 +1391,7 @@
             "trades_by_regime": {
               "volatile_range": 50
             },
-            "evaluated_at": 1796616521.2006583,
+            "evaluated_at": 1796702903.605942,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1300,7 +1426,7 @@
             "trades_by_regime": {
               "volatile_range": 50
             },
-            "evaluated_at": 1796616521.200662,
+            "evaluated_at": 1796702903.6059484,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1335,7 +1461,7 @@
             "trades_by_regime": {
               "volatile_range": 50
             },
-            "evaluated_at": 1796616521.200667,
+            "evaluated_at": 1796702903.6059527,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1370,7 +1496,7 @@
             "trades_by_regime": {
               "volatile_range": 50
             },
-            "evaluated_at": 1796616521.200672,
+            "evaluated_at": 1796702903.605957,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1405,7 +1531,7 @@
             "trades_by_regime": {
               "volatile_range": 50
             },
-            "evaluated_at": 1796616521.2006772,
+            "evaluated_at": 1796702903.6059608,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1440,7 +1566,7 @@
             "trades_by_regime": {
               "volatile_range": 50
             },
-            "evaluated_at": 1796616521.2006805,
+            "evaluated_at": 1796702903.6059668,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1475,7 +1601,7 @@
             "trades_by_regime": {
               "volatile_range": 50
             },
-            "evaluated_at": 1796616521.2006838,
+            "evaluated_at": 1796702903.6059709,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1511,8 +1637,9 @@
         "vol_percentile": 0.4,
         "trend_strength": 0.6,
         "mean_correlation": 0.2,
-        "observed_at": 1796616521.2009573,
-        "notes": ""
+        "observed_at": 1796702903.6061726,
+        "notes": "",
+        "exposure_multiplier": 1.0
       },
       "strategies": [
         {
@@ -1540,7 +1667,7 @@
             "trades_by_regime": {
               "volatile_trend": 60
             },
-            "evaluated_at": 1796616521.200963,
+            "evaluated_at": 1796702903.6061792,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
@@ -1575,7 +1702,7 @@
             "trades_by_regime": {
               "volatile_trend": 45
             },
-            "evaluated_at": 1796616521.2009673,
+            "evaluated_at": 1796702903.606184,
             "error": "",
             "MIN_TRADES_FOR_FULL_CREDIT": 100,
             "RUINOUS_DRAWDOWN": 0.35,
